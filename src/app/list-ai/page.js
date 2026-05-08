@@ -16,6 +16,7 @@ export default function ListAI() {
     tags: ""
   });
   const [file, setFile] = useState(null);
+  const [modelFileData, setModelFileData] = useState("");
   const [imagePreview, setImagePreview] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isDraggingImage, setIsDraggingImage] = useState(false);
@@ -52,7 +53,8 @@ export default function ListAI() {
       rating: 5.0, // Default rating for new listings
       reviews: 0,
       image: formData.image || "https://images.unsplash.com/photo-1677442136019-21780ecad995?q=80&w=400&h=250&auto=format&fit=crop",
-      dummyFileName: file.name
+      dummyFileName: file.name,
+      modelFileData: modelFileData || `data:text/plain;charset=utf-8,Simulated%20Model%20Content%20for%20${encodeURIComponent(file.name)}`
     };
 
     addModel(newModel);
@@ -222,9 +224,13 @@ export default function ListAI() {
                   type="file"
                   className="absolute inset-0 opacity-0 cursor-pointer"
                   onChange={(e) => {
-                    if (e.target.files[0]) {
-                      setFile(e.target.files[0]);
+                    const selectedFile = e.target.files[0];
+                    if (selectedFile) {
+                      setFile(selectedFile);
                       setIsDragging(false);
+                      const reader = new FileReader();
+                      reader.onloadend = () => setModelFileData(reader.result);
+                      reader.readAsDataURL(selectedFile);
                     }
                   }}
                 />

@@ -26,6 +26,17 @@ export default function AgentDetails() {
   const [showUserChat, setShowUserChat] = useState(false);
   const [userMessage, setUserMessage] = useState("");
 
+  // Reviews Modal state
+  const [showReviews, setShowReviews] = useState(false);
+  const dummyReviews = [
+    { user: "AlexD", rating: 5, comment: "This model changed my workflow entirely! Highly recommend.", date: "2023-10-12" },
+    { user: "SarahM", rating: 4.5, comment: "Very good outputs, but takes a bit of fine-tuning to get perfect results.", date: "2023-11-05" },
+    { user: "DevGuru", rating: 5, comment: "The smart contract integration was flawless. Great AI.", date: "2023-11-20" },
+    { user: "CryptoKing", rating: 4, comment: "Solid agent. I use it daily for analysis.", date: "2023-12-01" },
+    { user: "AI_Explorer", rating: 5, comment: "Best purchase I've made on Altar so far.", date: "2024-01-15" },
+    { user: "TechNinja", rating: 4.8, comment: "Incredible speed and accuracy. Would buy again.", date: "2024-02-10" }
+  ];
+
   useEffect(() => {
     setMounted(true);
     if (aiModels && id) {
@@ -34,17 +45,17 @@ export default function AgentDetails() {
     }
   }, [aiModels, id]);
 
+  const hasAccess = Boolean(model && user && (
+    model.creator === user.name ||
+    model.owner === user.name ||
+    (model.history || []).some(h => h.to === user.name && (h.action === 'Rented' || h.action === 'Subscribed' || h.action === 'Bought'))
+  ));
+
   useEffect(() => {
-    if (model && user) {
-      const access = model.creator === user.name ||
-        model.owner === user.name ||
-        (model.history || []).some(h => h.to === user.name && (h.action === 'Rented' || h.action === 'Subscribed' || h.action === 'Bought'));
-      
-      if (access) {
-        setQuestionsLeft(Infinity);
-      }
+    if (hasAccess) {
+      setQuestionsLeft(Infinity);
     }
-  }, [model, user]);
+  }, [hasAccess]);
 
   if (!mounted) return null;
 
@@ -164,6 +175,26 @@ export default function AgentDetails() {
                 </div>
               </div>
             )}
+
+            {/* Smart Contract File Release section */}
+            {hasAccess && (
+              <div className="bg-black p-8 rounded-3xl border border-green-500/30 shadow-[0_8px_30px_rgb(0,0,0,0.4)] mt-6 relative overflow-hidden">
+                <div className="absolute inset-0 bg-gradient-to-br from-green-600/10 to-transparent pointer-events-none"></div>
+                <h3 className="font-black text-xl text-white mb-2 flex items-center gap-2 relative z-10">
+                  <span className="text-green-400">🔓</span> File Access Granted
+                </h3>
+                <p className="text-xs text-white/70 font-medium mb-6 leading-relaxed relative z-10">
+                  Smart Contract has verified your payment or ownership rights. The model file is now available for download.
+                </p>
+                <a
+                  href={model.modelFileData || `data:text/plain;charset=utf-8,Simulated%20Model%20Content%20for%20${encodeURIComponent(model.dummyFileName || 'model')}`}
+                  download={model.dummyFileName || "model.zip"}
+                  className="w-full flex items-center justify-center p-4 rounded-2xl bg-gradient-to-r from-green-600 to-green-400 text-white font-bold text-sm hover:shadow-lg hover:shadow-green-500/25 transition-all relative z-10 cursor-pointer"
+                >
+                  Download Model File
+                </a>
+              </div>
+            )}
           </div>
 
           {/* Right Column: Details and Provenance */}
@@ -187,11 +218,14 @@ export default function AgentDetails() {
                 </div>
                 
                 <div className="flex items-center gap-3 border-l border-white/10 pl-6">
-                  <div className="text-center">
-                    <p className="text-xl font-black text-white">{model.reviews || 0}</p>
-                    <p className="text-[10px] text-white/60 font-bold uppercase tracking-widest">Reviews</p>
-                  </div>
-                  <div className="text-center border-l border-white/10 pl-6">
+                  <button 
+                    onClick={() => setShowReviews(true)}
+                    className="text-center group hover:bg-white/5 p-2 rounded-xl transition-all cursor-pointer"
+                  >
+                    <p className="text-xl font-black text-white group-hover:text-green-400 transition-colors">{model.reviews || 0}</p>
+                    <p className="text-[10px] text-white/60 font-bold uppercase tracking-widest group-hover:text-green-400 transition-colors">Reviews</p>
+                  </button>
+                  <div className="text-center border-l border-white/10 pl-6 p-2">
                     <p className="text-xl font-black text-white">{model.rating || '5.0'}</p>
                     <p className="text-[10px] text-white/60 font-bold uppercase tracking-widest">Rating</p>
                   </div>
@@ -233,10 +267,10 @@ export default function AgentDetails() {
                 <div className="relative pl-6 border-l-2 border-white/10">
                   <div className="absolute w-3 h-3 bg-green-500 rounded-full -left-[7.5px] top-1 border-2 border-black"></div>
                   <div className="mb-1">
-                    <span className="font-bold text-sm text-white">Genesis Created</span>
+                    <span className="font-bold text-sm text-white">Created by <span className="text-green-400">{model.creator || "Anonymous"}</span></span>
                   </div>
                   <p className="text-sm text-white/60 font-medium">
-                    By <span className="font-bold text-green-400">{model.creator}</span>
+                    Genesis Block Initialization
                   </p>
                 </div>
               </div>
@@ -356,6 +390,58 @@ export default function AgentDetails() {
                       ↑
                     </button>
                   </form>
+                </div>
+              </div>
+            )}
+
+            {/* Reviews Modal */}
+            {showReviews && (
+              <div className="fixed inset-0 bg-black/90 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+                <div className="bg-black border border-white/10 rounded-3xl shadow-[0_20px_60px_rgba(0,0,0,0.8)] w-full max-w-lg overflow-hidden flex flex-col max-h-[80vh]">
+                  <div className="p-6 border-b border-white/5 flex justify-between items-center bg-black sticky top-0 z-10">
+                    <div>
+                      <h3 className="font-black text-xl text-white">Reviews & Ratings</h3>
+                      <p className="text-xs text-green-400 font-medium">{model.name}</p>
+                    </div>
+                    <button onClick={() => setShowReviews(false)} className="text-white/60 hover:text-green-400 font-bold text-xl transition-colors">✕</button>
+                  </div>
+                  
+                  <div className="flex-1 overflow-y-auto p-6 space-y-4 bg-black custom-scrollbar">
+                    {model.reviews === 0 ? (
+                      <div className="py-10 text-center">
+                        <span className="text-4xl mb-4 block">⭐</span>
+                        <p className="text-white/60 font-medium text-sm">No reviews yet. Be the first to review!</p>
+                      </div>
+                    ) : (
+                      (model.detailedReviews || dummyReviews).map((review, idx) => (
+                        <div key={idx} className="bg-white/5 border border-white/10 p-4 rounded-2xl">
+                          <div className="flex justify-between items-start mb-2">
+                            <div>
+                              <span className="font-bold text-sm text-white">{review.user}</span>
+                              <span className="ml-2 text-xs text-white/40">{review.date}</span>
+                            </div>
+                            <div className="flex items-center gap-1 bg-green-500/10 px-2 py-0.5 rounded text-green-400">
+                              <span className="text-xs font-black">{review.rating}</span>
+                              <span className="text-[10px]">★</span>
+                            </div>
+                          </div>
+                          <p className="text-sm text-white/80 font-medium leading-relaxed">
+                            "{review.comment}"
+                          </p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  <div className="p-4 border-t border-white/5 bg-black">
+                    <button 
+                      onClick={() => {
+                        alert("Review submission is only available after verifiable usage of the agent.");
+                      }}
+                      className="w-full bg-white/5 hover:bg-white/10 text-white py-3 rounded-xl font-bold text-sm transition-colors border border-white/10"
+                    >
+                      Write a Review
+                    </button>
+                  </div>
                 </div>
               </div>
             )}

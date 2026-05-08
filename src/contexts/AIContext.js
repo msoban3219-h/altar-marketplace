@@ -6,49 +6,65 @@ import { models as initialModels } from "../data/models";
 const AIContext = createContext();
 
 export const AIProvider = ({ children }) => {
-  const [aiModels, setAIModels] = useState(initialModels);
+  const [aiModels, setAIModels] = useState([]);
   const { user, processSystemPayment } = useAuth(); 
 
-  // 1. Persistence Logic with Crash Protection
   useEffect(() => {
-    const savedModels = localStorage.getItem("custom_models");
-    if (savedModels) {
-      try {
-        const parsed = JSON.parse(savedModels);
-        
-        // Ensure every loaded model has at least an empty string for name to prevent .toLowerCase() errors
-        const sanitizedParsed = parsed.map(m => ({
-          ...m,
-          name: m.name ?? "Untitled Agent",
-          category: m.category ?? "General",
-          creator: m.creator ?? "Unknown"
-        }));
+    fetch('/api/db?key=custom_models')
+      .then(res => res.json())
+      .then(data => {
+        let baseModels = initialModels;
+        if (data.value) {
+          try {
+            const parsed = data.value;
+            
+            // Sanitize and ensure consistent structure
+            const sanitizedParsed = parsed.map(m => ({
+              ...m,
+              name: m.name ?? "Untitled Agent",
+              category: m.category ?? "General",
+              creator: m.creator ?? "Unknown",
+              id: String(m.id || Date.now() + Math.random())
+            }));
 
-        setAIModels(() => {
-          const combined = [...initialModels, ...sanitizedParsed];
-          // Use a Map to ensure unique IDs
-          const uniqueMap = new Map(combined.map(m => [m.id, m]));
-          return Array.from(uniqueMap.values());
-        });
-      } catch (err) {
-        console.error("Failed to parse saved models:", err);
-      }
-    }
+            // Combine with initial models, ensuring unique IDs
+            const combined = [...initialModels, ...sanitizedParsed];
+            const uniqueMap = new Map();
+            combined.forEach(m => {
+              if (!uniqueMap.has(m.id)) {
+                uniqueMap.set(m.id, m);
+              }
+            });
+            setAIModels(Array.from(uniqueMap.values()));
+          } catch (err) {
+            console.error("Failed to parse saved models:", err);
+            setAIModels(initialModels);
+          }
+        } else {
+          setAIModels(initialModels);
+        }
+      })
+      .catch(err => {
+        console.error("Failed to fetch models:", err);
+        setAIModels(initialModels);
+      });
   }, []);
 
-  // Helper to persist models (now saves all models so we keep state changes to initial models)
+  // Helper to persist models
   const saveModels = (updatedList) => {
-    localStorage.setItem("custom_models", JSON.stringify(updatedList));
+    fetch('/api/db', { method: 'POST', body: JSON.stringify({ action: 'set', key: 'custom_models', value: updatedList }) });
   };
 
-  // 2. Add Model with Ownership
   const addModel = (model) => {
-    // Force lowercase protection and ownership at the point of creation
     const newModel = {
       ...model,
       name: model.name || "Untitled Agent",
-      creator: user?.name || "Anonymous", // Automatically assign current user as creator
-      id: model.id || Date.now().toString(), // Ensure ID is a string
+      creator: user?.name || "Anonymous",
+      id: model.id || Date.now().toString(),
+      history: model.history || [],
+      healthScore: model.healthScore || 100,
+      rating: model.rating || 5.0,
+      reviews: model.reviews || 0
     };
 
     setAIModels(prev => {
@@ -59,7 +75,6 @@ export const AIProvider = ({ children }) => {
     });
   };
 
-  // 3. Remove Model
   const removeModel = (id) => {
     setAIModels(prev => {
       const updated = prev.filter(m => m.id !== id);
@@ -68,7 +83,6 @@ export const AIProvider = ({ children }) => {
     });
   };
 
-  // 4. Update Agent Price (Secondary Market Resale)
   const updateAgentPrice = (id, newPrice) => {
     setAIModels(prev => {
       const updated = prev.map(m => {
@@ -82,34 +96,29 @@ export const AIProvider = ({ children }) => {
     });
   };
 
-  // 4. Simulated Smart Contract Execution for Transactions & Royalties (Finalization phase)
   const finalizeTransfer = (agentId, newOwnerName, mode, price) => {
-    // 1. Process Royalties OUTSIDE the state updater to avoid React rendering conflicts
     const modelToUpdate = aiModels.find(m => m.id === agentId);
-    if (modelToUpdate && processSystemPayment) {
+    if (!modelToUpdate) return false;
+
+    // Process Payments
+    if (processSystemPayment) {
       const currentOwner = modelToUpdate.owner || modelToUpdate.creator;
       const isSecondarySale = currentOwner !== modelToUpdate.creator;
       
       if (isSecondarySale) {
-        // Distribute 5% to original creator, 95% to current owner
         const royalty = price * 0.05;
         const sellerRevenue = price * 0.95;
         processSystemPayment(modelToUpdate.creator, royalty);
         processSystemPayment(currentOwner, sellerRevenue);
       } else {
-        // 100% to creator
         processSystemPayment(modelToUpdate.creator, price);
       }
-    } else if (!modelToUpdate) {
-      return false; // Agent not found
     }
 
     setAIModels(prev => {
       const updated = prev.map(m => {
         if (m.id === agentId) {
           const currentOwner = m.owner || m.creator;
-
-          // 2. Record Transaction History (Provenance)
           const newHistoryItem = {
             action: mode === 'rent' ? 'Rented' : mode === 'subscription' ? 'Subscribed' : 'Bought',
             from: currentOwner,
@@ -118,16 +127,13 @@ export const AIProvider = ({ children }) => {
             date: new Date().toISOString().split('T')[0]
           };
 
-          const newHistory = [...(m.history || []), newHistoryItem];
-
-          // 3. Update Model
           return {
             ...m,
-            owner: mode === 'buy' ? newOwnerName : currentOwner, // Only full buy changes permanent owner
+            owner: mode === 'buy' ? newOwnerName : m.owner, // Only 'buy' changes permanent owner
             isBought: mode === 'buy' ? true : m.isBought,
             isRented: (mode === 'rent' || mode === 'subscription') ? true : m.isRented,
-            history: newHistory,
-            healthScore: Math.min((m.healthScore || 100) + 1, 100) // Small health boost on activity
+            history: [...(m.history || []), newHistoryItem],
+            healthScore: Math.min((m.healthScore || 100) + 1, 100)
           };
         }
         return m;
@@ -140,10 +146,18 @@ export const AIProvider = ({ children }) => {
   };
 
   return (
-    <AIContext.Provider value={{ aiModels, addModel, removeModel, updateAgentPrice, finalizeTransfer, executeSmartContract: finalizeTransfer, user }}>
+    <AIContext.Provider value={{ 
+      aiModels, 
+      addModel, 
+      removeModel, 
+      updateAgentPrice, 
+      finalizeTransfer, 
+      executeSmartContract: finalizeTransfer, 
+      user 
+    }}>
       {children}
     </AIContext.Provider>
   );
-};
+}; 
 
-export const useAI = () => useContext(AIContext);
+export const useAI = () => useContext(AIContext);

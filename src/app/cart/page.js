@@ -20,6 +20,9 @@ export default function Cart() {
   // Smart Contract Visualizer state
   const [contractStage, setContractStage] = useState(0);
   const [isProcessingContract, setIsProcessingContract] = useState(false);
+  
+  // Receipt State
+  const [receiptData, setReceiptData] = useState(null);
 
   // Prevent hydration mismatch
   useEffect(() => {
@@ -328,7 +331,18 @@ export default function Cart() {
 
                 setIsProcessingContract(false);
                 setContractStage(0);
-                alert("Escrow Initiated: Funds Locked. Please go to your profile to confirm delivery and release funds.");
+                
+                // Show Escrow info but also generate Receipt
+                setReceiptData({
+                  id: `ESC-${Date.now().toString().slice(-8)}`,
+                  type: "Smart Contract Escrow",
+                  amount: totals.finalTotal,
+                  method: paymentMethod.toUpperCase(),
+                  items: cartItems.map(item => item.model?.name || item.name).join(", "),
+                  date: new Date().toLocaleString(),
+                  status: "FUNDS LOCKED"
+                });
+
                 clearCart();
                 setShowPayment(false);
               }, 5500);
@@ -379,6 +393,69 @@ export default function Cart() {
               <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold ${contractStage > 4 ? 'bg-green-400 text-black' : 'bg-white/10 text-white'}`}>✓</span>
               <span className={`text-sm font-bold uppercase tracking-widest ${contractStage >= 4 ? 'text-green-400' : 'text-white/80'}`}>Awaiting Delivery Confirmation</span>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Receipt Modal */}
+      {receiptData && (
+        <div className="fixed inset-0 bg-black/90 backdrop-blur-xl z-[300] flex items-center justify-center p-6">
+          <div className="bg-black border border-white/10 rounded-3xl w-full max-w-sm p-8 relative shadow-[0_0_50px_rgba(34,197,94,0.15)] overflow-hidden font-mono text-white/80">
+            {/* Holographic background effect */}
+            <div className="absolute inset-0 bg-gradient-to-br from-green-500/5 to-transparent pointer-events-none"></div>
+            
+            <div className="text-center mb-6 pb-6 border-b border-white/10 border-dashed relative z-10">
+              <div className="w-12 h-12 bg-green-500/10 text-green-400 rounded-full flex items-center justify-center text-2xl mx-auto mb-3 shadow-[0_0_15px_rgba(34,197,94,0.3)]">
+                ✓
+              </div>
+              <h2 className="text-xl font-bold text-white tracking-widest uppercase">Escrow Receipt</h2>
+              <p className="text-xs text-green-400 mt-1">Altar Secure Network</p>
+            </div>
+
+            <div className="space-y-4 text-sm relative z-10">
+              <div className="flex justify-between">
+                <span className="text-white/50">Receipt ID:</span>
+                <span className="font-bold text-white">{receiptData.id}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-white/50">Date:</span>
+                <span className="font-bold text-white">{receiptData.date}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-white/50">Type:</span>
+                <span className="font-bold text-white text-right w-1/2">{receiptData.type}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-white/50">Items:</span>
+                <span className="font-bold text-white text-right w-1/2 truncate">{receiptData.items}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-white/50">Method:</span>
+                <span className="font-bold text-white">{receiptData.method}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-white/50">Status:</span>
+                <span className="font-bold text-green-400">{receiptData.status}</span>
+              </div>
+            </div>
+
+            <div className="mt-6 pt-6 border-t border-white/10 border-dashed flex justify-between items-end relative z-10">
+              <span className="text-sm text-white/50 uppercase tracking-wider">Amount Locked</span>
+              <span className="text-2xl font-black text-green-400">${receiptData.amount.toFixed(2)}</span>
+            </div>
+
+            <div className="mt-4 text-center">
+              <p className="text-[9px] text-white/40 uppercase tracking-widest leading-relaxed">
+                Funds are locked in a secure smart contract. Please confirm delivery in your profile to release to seller.
+              </p>
+            </div>
+
+            <button 
+              onClick={() => setReceiptData(null)}
+              className="w-full mt-6 bg-white/5 border border-white/10 hover:bg-white/10 text-white py-3 rounded-xl font-bold text-xs uppercase tracking-widest transition-all relative z-10"
+            >
+              Close Receipt
+            </button>
           </div>
         </div>
       )}

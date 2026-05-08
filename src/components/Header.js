@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation";
 
 export default function Header() {
   const { cartItems } = useCart();
-  const { user, logout } = useAuth();
+  const { user, userAvatar, logout } = useAuth();
   const [mounted, setMounted] = useState(false);
   const pathname = usePathname();
 
@@ -72,8 +72,12 @@ export default function Header() {
                   </span>
                 </Link>
                 <Link href="/profile" className="flex items-center gap-2 group">
-                  <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-green-600 to-green-400 flex items-center justify-center text-white border border-white/10 text-[10px] font-black shadow-md">
-                    {user.name?.charAt(0).toUpperCase() || "U"}
+                  <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-green-600 to-green-400 flex items-center justify-center text-white border border-white/10 text-[10px] font-black shadow-md overflow-hidden">
+                    {userAvatar ? (
+                      <img src={userAvatar} alt="Profile" className="w-full h-full object-cover" />
+                    ) : (
+                      user.name?.charAt(0).toUpperCase() || "U"
+                    )}
                   </div>
                   <span className="hidden md:inline text-white/80 group-hover:text-green-400 transition-colors">
                     {user.name}

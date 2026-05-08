@@ -7,19 +7,30 @@ const MessageContext = createContext();
 export const MessageProvider = ({ children }) => {
   const { user } = useAuth();
   const [messages, setMessages] = useState([]);
+  const [isLoaded, setIsLoaded] = useState(false);
 
-  // Load messages from localStorage on mount
+  // Load messages from MongoDB on mount
   useEffect(() => {
-    const storedMessages = localStorage.getItem("user_messages");
-    if (storedMessages) {
-      setMessages(JSON.parse(storedMessages));
-    }
+    fetch('/api/db?key=user_messages')
+      .then(res => res.json())
+      .then(data => {
+        if (data.value) {
+          setMessages(data.value);
+        }
+        setIsLoaded(true);
+      })
+      .catch(err => {
+        console.error("Failed to load messages:", err);
+        setIsLoaded(true);
+      });
   }, []);
 
-  // Save messages to localStorage whenever they change
+  // Save messages to MongoDB whenever they change
   useEffect(() => {
-    localStorage.setItem("user_messages", JSON.stringify(messages));
-  }, [messages]);
+    if (isLoaded) {
+      fetch('/api/db', { method: 'POST', body: JSON.stringify({ action: 'set', key: 'user_messages', value: messages }) });
+    }
+  }, [messages, isLoaded]);
 
   // Send a direct message
   const sendMessage = (toUsername, text) => {
@@ -54,3 +65,4 @@ export const MessageProvider = ({ children }) => {
 };
 
 export const useMessages = () => useContext(MessageContext);
+

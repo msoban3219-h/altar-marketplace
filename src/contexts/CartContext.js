@@ -1,27 +1,48 @@
 "use client";
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useState, useEffect } from 'react';
 
 const CartContext = createContext();
 
 export const CartProvider = ({ children }) => {
   const [cartItems, setCartItems] = useState([]);
+  const [isLoaded, setIsLoaded] = useState(false);
+
+  // Load cart from MongoDB on mount
+  useEffect(() => {
+    fetch('/api/db?key=cart')
+      .then(res => res.json())
+      .then(data => {
+        if (data.value) {
+          setCartItems(data.value);
+        }
+        setIsLoaded(true);
+      })
+      .catch(err => {
+        console.error("Failed to load cart:", err);
+        setIsLoaded(true);
+      });
+  }, []);
+
+  // Save cart to MongoDB whenever it changes (after initial load)
+  useEffect(() => {
+    if (isLoaded) {
+      fetch('/api/db', { method: 'POST', body: JSON.stringify({ action: 'set', key: 'cart', value: cartItems }) });
+    }
+  }, [cartItems, isLoaded]);
 
   const addToCart = (item) => {
     setCartItems((prevItems) => {
-      const itemId = item.id || item.model?.id;
+      const itemId = String(item.id || item.model?.id);
       
-      // Check if item already exists in cart
-      if (!prevItems.find(i => (i.id || i.model?.id) === itemId)) {
-        
-        // DATA SANITIZATION: 
-        // We force fallbacks here so that 'model.name.toLowerCase()' 
-        // never fails in the Header or Cart components.
+      if (!prevItems.find(i => String(i.id || i.model?.id) === itemId)) {
         const safeItem = {
           ...item,
+          id: itemId,
           purchaseMode: item.purchaseMode || 'buy',
-          // Ensure name and category are at least empty strings
           name: item.name || item.model?.name || "Unnamed AI",
           category: item.category || item.model?.category || "General",
+          price: Number(item.price || item.model?.buyPrice || 0),
+          rentDays: item.rentDays || 1
         };
 
         return [...prevItems, safeItem];
@@ -31,26 +52,28 @@ export const CartProvider = ({ children }) => {
   };
 
   const removeFromCart = (id) => {
+    const stringId = String(id);
     setCartItems((prevItems) => 
-      prevItems.filter(item => (item.id || item.model?.id) !== id)
+      prevItems.filter(item => String(item.id || item.model?.id) !== stringId)
     );
   };
 
-  // Function to switch between 'buy' (100% price) and 'rent' (20% price)
   const togglePurchaseMode = (id, mode) => {
+    const stringId = String(id);
     setCartItems((prevItems) =>
       prevItems.map((item) => {
-        const itemId = item.id || item.model?.id;
-        return itemId === id ? { ...item, purchaseMode: mode } : item;
+        const itemId = String(item.id || item.model?.id);
+        return itemId === stringId ? { ...item, purchaseMode: mode } : item;
       })
     );
   };
 
   const updateRentDays = (id, days) => {
+    const stringId = String(id);
     setCartItems((prevItems) =>
       prevItems.map((item) => {
-        const itemId = item.id || item.model?.id;
-        return itemId === id ? { ...item, rentDays: Number(days) } : item;
+        const itemId = String(item.id || item.model?.id);
+        return itemId === stringId ? { ...item, rentDays: Number(days) } : item;
       })
     );
   };
@@ -78,4 +101,6 @@ export const useCart = () => {
   }
   return context;
 };
+
+
 

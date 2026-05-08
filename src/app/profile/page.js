@@ -6,10 +6,9 @@ import { useEscrow } from "../../contexts/EscrowContext";
 import Link from "next/link";
 
 export default function Profile() {
-  const { user } = useAuth();
+  const { user, userAvatar, updateUserAvatar } = useAuth();
   const { aiModels, updateAgentPrice, removeModel } = useAI();
   const { escrows, releaseFunds } = useEscrow();
-  const [profilePic, setProfilePic] = useState(null);
   const [mounted, setMounted] = useState(false);
 
   // --- UPDATED STATE FOR TOGGLE ---
@@ -34,8 +33,6 @@ export default function Profile() {
   // Load saved data and prevent hydration mismatch
   useEffect(() => {
     setMounted(true);
-    const savedPic = localStorage.getItem("user_avatar");
-    if (savedPic) setProfilePic(savedPic);
   }, []);
 
   /**
@@ -77,17 +74,14 @@ export default function Profile() {
     if (file) {
       const reader = new FileReader();
       reader.onloadend = () => {
-        const base64String = reader.result;
-        setProfilePic(base64String);
-        localStorage.setItem("user_avatar", base64String);
+        updateUserAvatar(reader.result);
       };
       reader.readAsDataURL(file);
     }
   };
 
   const removeImage = () => {
-    setProfilePic(null);
-    localStorage.removeItem("user_avatar");
+    updateUserAvatar(null);
   };
 
   const handleUnlist = (agentId) => {
@@ -137,8 +131,8 @@ export default function Profile() {
         <div className="flex flex-col items-center mb-12">
           <div className="relative group">
             <div className="w-32 h-32 bg-black rounded-[40px] border border-white/10 shadow-inner flex items-center justify-center overflow-hidden">
-              {profilePic ? (
-                <img src={profilePic} alt="User" className="w-full h-full object-cover" />
+              {userAvatar ? (
+                <img src={userAvatar} alt="User" className="w-full h-full object-cover" />
               ) : (
                 <div className="text-4xl text-white/60 font-black">?</div>
               )}
@@ -149,7 +143,7 @@ export default function Profile() {
               <input type="file" className="hidden" onChange={handleImage} accept="image/*" />
             </label>
 
-            {profilePic && (
+            {userAvatar && (
               <button
                 onClick={removeImage}
                 className="absolute -top-2 -left-2 bg-green-500 text-white p-2 rounded-xl shadow-lg border-2 border-black hover:bg-green-400 transition-all text-[10px] font-black uppercase"

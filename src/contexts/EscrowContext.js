@@ -11,19 +11,21 @@ export const EscrowProvider = ({ children }) => {
   const { finalizeTransfer } = useAI();
 
   useEffect(() => {
-    const saved = localStorage.getItem("escrow_transactions");
-    if (saved) {
-      try {
-        setEscrows(JSON.parse(saved));
-      } catch (err) {
-        console.error("Failed to parse escrow transactions:", err);
-      }
-    }
+    fetch('/api/db?key=escrow_transactions')
+      .then(res => res.json())
+      .then(data => {
+        if (data.value) {
+          setEscrows(data.value);
+        }
+      })
+      .catch(err => {
+        console.error("Failed to load escrow transactions:", err);
+      });
   }, []);
 
   const saveEscrows = (newEscrows) => {
     setEscrows(newEscrows);
-    localStorage.setItem("escrow_transactions", JSON.stringify(newEscrows));
+    fetch('/api/db', { method: 'POST', body: JSON.stringify({ action: 'set', key: 'escrow_transactions', value: newEscrows }) });
   };
 
   const initiateEscrow = (buyerName, sellerName, agentId, amount, mode, agentName) => {

@@ -7,9 +7,6 @@ export default function SignUp() {
   const { signup } = useAuth();
   const router = useRouter();
   const [formData, setFormData] = useState({ name: "", email: "", password: "" });
-  const [step, setStep] = useState(1);
-  const [verificationCode, setVerificationCode] = useState("");
-  const [enteredCode, setEnteredCode] = useState("");
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -20,33 +17,18 @@ export default function SignUp() {
     if (!name || !email || !password) return alert("Please fill all fields");
 
     // Check if account already exists
-    const accounts = JSON.parse(localStorage.getItem("accounts") || "[]");
+    const data = await fetch('/api/db?key=accounts').then(res => res.json());
+    const accounts = data.value || [];
     if (accounts.find(a => a.email === email)) {
       return alert("Registration failed. Email might already be in use.");
     }
 
-    // Generate simulated verification code
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
-    setVerificationCode(code);
-    
-    // Simulate email sent
-    alert(`[SIMULATED EMAIL] Verification code sent to ${email}:\n\nYour code is: ${code}`);
-    setStep(2);
-  };
-
-  const handleVerify = async () => {
-    if (enteredCode !== verificationCode) {
-      return alert("Invalid verification code. Please try again.");
-    }
-
-    const { name, email, password } = formData;
     const success = await signup(name, email, password);
     if (success) {
-      alert("Account verified and created successfully!");
+      alert("Account created successfully!");
       router.push("/signin");
     } else {
       alert("Registration failed during creation.");
-      setStep(1);
     }
   };
 
@@ -69,8 +51,6 @@ export default function SignUp() {
         </h1>
 
         <div className="flex flex-col gap-5">
-          {step === 1 ? (
-            <>
               <div className="flex flex-col gap-2">
                 <label className="text-[10px] font-black uppercase tracking-widest text-green-400/80 ml-2">Full Name</label>
                 <input
@@ -110,43 +90,8 @@ export default function SignUp() {
                 onClick={handleSignUp}
                 className="bg-gradient-to-r from-green-500 to-green-500 text-white p-5 rounded-2xl font-black uppercase tracking-widest hover:opacity-90 transition-all shadow-lg shadow-green-500/20 mt-4 active:scale-95"
               >
-                Continue
+                Create Account
               </button>
-            </>
-          ) : (
-            <>
-              <div className="bg-green-500/10 border border-green-500/20 p-4 rounded-2xl text-center mb-2">
-                <p className="text-green-400 text-xs font-bold">Code sent to {formData.email}</p>
-                <p className="text-white/60 text-[10px] mt-1">Check your simulated email alert</p>
-              </div>
-              
-              <div className="flex flex-col gap-2">
-                <label className="text-[10px] font-black uppercase tracking-widest text-green-400/80 ml-2">Verification Code</label>
-                <input
-                  type="text"
-                  value={enteredCode}
-                  onChange={(e) => setEnteredCode(e.target.value)}
-                  placeholder="123456"
-                  maxLength={6}
-                  className="border border-white/10 bg-black/50 p-4 rounded-2xl text-white outline-none focus:ring-2 ring-green-500/50 focus:bg-black transition-all font-black text-center tracking-[0.5em] placeholder:tracking-normal placeholder:text-gray-600 text-xl"
-                />
-              </div>
-
-              <button
-                onClick={handleVerify}
-                className="bg-gradient-to-r from-green-500 to-green-500 text-white p-5 rounded-2xl font-black uppercase tracking-widest hover:opacity-90 transition-all shadow-lg shadow-green-500/20 mt-4 active:scale-95"
-              >
-                Verify & Create Account
-              </button>
-
-              <button
-                onClick={() => setStep(1)}
-                className="text-white/60 text-xs font-bold hover:text-white transition-colors mt-2"
-              >
-                Back to details
-              </button>
-            </>
-          )}
 
           <p className="text-xs text-center font-bold text-white/60 mt-4 uppercase tracking-tight">
             Already a member? <button onClick={() => router.push("/signin")} className="text-green-400 font-black hover:text-white transition-colors ml-1">Sign In</button>

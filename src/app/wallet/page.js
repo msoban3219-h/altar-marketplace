@@ -9,6 +9,7 @@ export default function Wallet() {
   const [topUpAmount, setTopUpAmount] = useState("");
   const [showTopUpModal, setShowTopUpModal] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState("card");
+  const [receiptData, setReceiptData] = useState(null);
 
   useEffect(() => {
     setMounted(true);
@@ -41,7 +42,16 @@ export default function Wallet() {
     }
 
     addFunds(amount);
-    alert(`Successfully added $${amount.toFixed(2)} to your wallet!`);
+    
+    setReceiptData({
+      id: `TX-${Date.now().toString().slice(-8)}`,
+      type: "Wallet Fund Injection",
+      amount: amount,
+      method: paymentMethod.toUpperCase(),
+      date: new Date().toLocaleString(),
+      status: "COMPLETED"
+    });
+
     setShowTopUpModal(false);
     setTopUpAmount("");
   };
@@ -165,6 +175,59 @@ export default function Wallet() {
                 Process Transaction
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Receipt Modal */}
+      {receiptData && (
+        <div className="fixed inset-0 bg-black/90 backdrop-blur-xl z-[200] flex items-center justify-center p-6">
+          <div className="bg-black border border-white/10 rounded-3xl w-full max-w-sm p-8 relative shadow-[0_0_50px_rgba(34,197,94,0.15)] overflow-hidden font-mono text-white/80">
+            {/* Holographic background effect */}
+            <div className="absolute inset-0 bg-gradient-to-br from-green-500/5 to-transparent pointer-events-none"></div>
+            
+            <div className="text-center mb-6 pb-6 border-b border-white/10 border-dashed relative z-10">
+              <div className="w-12 h-12 bg-green-500/10 text-green-400 rounded-full flex items-center justify-center text-2xl mx-auto mb-3 shadow-[0_0_15px_rgba(34,197,94,0.3)]">
+                ✓
+              </div>
+              <h2 className="text-xl font-bold text-white tracking-widest uppercase">Transaction Receipt</h2>
+              <p className="text-xs text-green-400 mt-1">Altar Secure Network</p>
+            </div>
+
+            <div className="space-y-4 text-sm relative z-10">
+              <div className="flex justify-between">
+                <span className="text-white/50">Receipt ID:</span>
+                <span className="font-bold text-white">{receiptData.id}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-white/50">Date:</span>
+                <span className="font-bold text-white">{receiptData.date}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-white/50">Type:</span>
+                <span className="font-bold text-white">{receiptData.type}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-white/50">Method:</span>
+                <span className="font-bold text-white">{receiptData.method}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-white/50">Status:</span>
+                <span className="font-bold text-green-400">{receiptData.status}</span>
+              </div>
+            </div>
+
+            <div className="mt-6 pt-6 border-t border-white/10 border-dashed flex justify-between items-end relative z-10">
+              <span className="text-sm text-white/50 uppercase tracking-wider">Amount Paid</span>
+              <span className="text-2xl font-black text-green-400">${receiptData.amount.toFixed(2)}</span>
+            </div>
+
+            <button 
+              onClick={() => setReceiptData(null)}
+              className="w-full mt-8 bg-white/5 border border-white/10 hover:bg-white/10 text-white py-3 rounded-xl font-bold text-xs uppercase tracking-widest transition-all relative z-10"
+            >
+              Close Receipt
+            </button>
           </div>
         </div>
       )}
