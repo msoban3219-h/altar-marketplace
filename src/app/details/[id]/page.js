@@ -10,13 +10,13 @@ import Link from "next/link";
 export default function AgentDetails() {
   const pathname = usePathname();
   const id = pathname.split("/").pop(); // Extract ID from URL
-  const { aiModels } = useAI();
+  const { aiModels, addReview, addReviewReply } = useAI();
   const { addToCart } = useCart();
   const { user } = useAuth();
   const { sendMessage, getConversation } = useMessages();
   const [model, setModel] = useState(null);
   const [mounted, setMounted] = useState(false);
-  
+
   // Chat state
   const [chatMessages, setChatMessages] = useState([]);
   const [currentMessage, setCurrentMessage] = useState("");
@@ -28,14 +28,9 @@ export default function AgentDetails() {
 
   // Reviews Modal state
   const [showReviews, setShowReviews] = useState(false);
-  const dummyReviews = [
-    { user: "AlexD", rating: 5, comment: "This model changed my workflow entirely! Highly recommend.", date: "2023-10-12" },
-    { user: "SarahM", rating: 4.5, comment: "Very good outputs, but takes a bit of fine-tuning to get perfect results.", date: "2023-11-05" },
-    { user: "DevGuru", rating: 5, comment: "The smart contract integration was flawless. Great AI.", date: "2023-11-20" },
-    { user: "CryptoKing", rating: 4, comment: "Solid agent. I use it daily for analysis.", date: "2023-12-01" },
-    { user: "AI_Explorer", rating: 5, comment: "Best purchase I've made on Altar so far.", date: "2024-01-15" },
-    { user: "TechNinja", rating: 4.8, comment: "Incredible speed and accuracy. Would buy again.", date: "2024-02-10" }
-  ];
+  const [reviewForm, setReviewForm] = useState({ rating: 5, comment: "" });
+  const [replyForms, setReplyForms] = useState({}); // { reviewId: "text" }
+  const [isReviewing, setIsReviewing] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -45,17 +40,45 @@ export default function AgentDetails() {
     }
   }, [aiModels, id]);
 
-  const hasAccess = Boolean(model && user && (
-    model.creator === user.name ||
-    model.owner === user.name ||
-    (model.history || []).some(h => h.to === user.name && (h.action === 'Rented' || h.action === 'Subscribed' || h.action === 'Bought'))
-  ));
+  const [hasFileAccess, setHasFileAccess] = useState(false);
 
   useEffect(() => {
-    if (hasAccess) {
-      setQuestionsLeft(Infinity);
+    if (model && user) {
+      // Determine if user is the CURRENT permanent owner
+      // (Either the original creator if never sold, or the buyer if a Full Buy occurred)
+      const isOwner = user && (model.owner ? model.owner === user.name : model.creator === user.name);
+
+      const isRented = model.rentedUntil && new Date(model.rentedUntil) > new Date();
+      const lastRentTx = model.history?.slice().reverse().find(h => h.action === 'Rented');
+      const isCurrentRenter = isRented && lastRentTx && lastRentTx.to === user.name;
+      const isSubscriber = model.history?.some(h => h.to === user.name && h.action === 'Subscribed');
+      const isCreator = model.creator === user.name;
+
+      let fileAccess = false;
+      let questions = 5;
+
+      if (isOwner) {
+        if (isRented && !isCurrentRenter) {
+          fileAccess = false;
+          questions = 0; // LOCKED during rent
+        } else {
+          fileAccess = true;
+          questions = Infinity;
+        }
+      } else {
+        if (isCurrentRenter || isSubscriber) {
+          fileAccess = true;
+          questions = Infinity;
+        } else if (isCreator) {
+          fileAccess = false;
+          questions = 5; // Return to 5 question chat after Full Buy
+        }
+      }
+
+      setHasFileAccess(fileAccess);
+      setQuestionsLeft(questions);
     }
-  }, [hasAccess]);
+  }, [model, user]);
 
   if (!mounted) return null;
 
@@ -68,13 +91,25 @@ export default function AgentDetails() {
   }
 
   const handleAddToCart = (mode) => {
+    // Determine the correct price based on the mode and custom prices
+    let price = model.buyPrice || 0;
+    if (model.prices) {
+      if (mode === 'buy') price = model.prices.buy;
+      else if (mode === 'subscription') price = model.prices.subscription;
+      else if (mode === 'rent') price = model.prices.rent;
+    } else {
+      // Fallback for legacy models
+      if (mode === 'subscription') price = price * 0.5;
+      else if (mode === 'rent') price = price * 0.2;
+    }
+
     addToCart({
       id: model.id,
       name: String(model.name || "Unnamed AI"),
-      price: Number(model.buyPrice || 0),
+      price: Number(price),
       category: String(model.category || "General"),
-      purchaseMode: mode, 
-      model: model 
+      purchaseMode: mode,
+      model: model
     });
     alert(`Added to cart with ${mode} license.`);
   };
@@ -135,49 +170,97 @@ export default function AgentDetails() {
             {isOwner ? (
               <div className="bg-black p-8 rounded-3xl border border-green-500/30 shadow-[0_8px_30px_rgb(0,0,0,0.4)] relative overflow-hidden">
                 <div className="absolute inset-0 bg-gradient-to-br from-green-600/10 to-transparent pointer-events-none"></div>
-                <h3 className="font-black text-xl text-white mb-2 flex items-center gap-2 relative z-10">
-                  <span className="text-green-400">✓</span> You Own This Agent
-                </h3>
-                <p className="text-xs text-white/70 font-medium mb-6 leading-relaxed relative z-10">
-                  You have full administrative and commercial rights to this AI model. You can manage its pricing or unlist it from your profile dashboard.
-                </p>
+
+                {model.rentedUntil && new Date(model.rentedUntil) > new Date() ? (
+                  <div className="relative z-10">
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/20 mb-4">
+                      <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse"></span>
+                      <span className="text-[9px] font-black text-blue-400 uppercase tracking-widest">Rented Out</span>
+                    </div>
+                    <h3 className="font-black text-xl text-white mb-2">Access Temporarily Limited</h3>
+                    <p className="text-xs text-white/60 font-medium mb-6 leading-relaxed">
+                      This agent is currently active on another node. As per the Rent Protocol, your administrative access is restricted until:
+                      <br /><br />
+                      <span className="text-blue-400 font-black uppercase tracking-wider block">
+                        {new Date(model.rentedUntil).toLocaleDateString()} at {new Date(model.rentedUntil).toLocaleTimeString()}
+                      </span>
+                      <span className="text-[10px] text-white/40 block mt-1">
+                        ({Math.ceil((new Date(model.rentedUntil) - new Date()) / (1000 * 60 * 60 * 24))} Days Remaining)
+                      </span>
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <h3 className="font-black text-xl text-white mb-2 flex items-center gap-2 relative z-10">
+                      <span className="text-green-400">✓</span> You Own This Agent
+                    </h3>
+                    <p className="text-xs text-white/70 font-medium mb-6 leading-relaxed relative z-10">
+                      You have full administrative and commercial rights to this AI model. You can manage its pricing or unlist it from your profile dashboard.
+                    </p>
+                  </>
+                )}
+
                 <Link href="/profile" className="w-full flex items-center justify-center p-4 rounded-2xl bg-gradient-to-r from-green-600 to-green-400 text-white font-bold text-sm hover:shadow-lg hover:shadow-green-500/25 transition-all relative z-10">
                   Manage in Profile
                 </Link>
               </div>
             ) : (
               <div className="bg-black p-8 rounded-3xl border border-white/10 shadow-[0_8px_30px_rgb(0,0,0,0.4)]">
+                <div className="flex flex-col gap-3 mb-8">
+                  <button
+                    onClick={() => setShowUserChat(true)}
+                    className="w-full flex items-center justify-center gap-3 p-4 rounded-2xl bg-white text-black font-black text-xs uppercase tracking-widest hover:bg-gray-200 transition-all shadow-lg"
+                  >
+                    <span>💬</span> Chat with Owner
+                  </button>
+                  <p className="text-[9px] text-center text-white/40 font-bold uppercase tracking-widest">Unlimited Direct Comms</p>
+                </div>
+
                 <h3 className="font-bold text-lg text-white mb-4">Select License</h3>
                 <p className="text-xs text-white/70 font-medium mb-6">Choose your usage rights.</p>
-                
+
                 <div className="space-y-4">
-                  <button onClick={() => handleAddToCart('buy')} className="w-full flex items-center justify-between p-4 rounded-2xl border-2 border-green-500/30 bg-green-500/10 hover:bg-green-500/20 hover:border-green-500 transition-all group">
-                    <div className="text-left">
-                      <span className="block font-bold text-sm text-white">Full Ownership</span>
-                      <span className="text-[10px] text-white/70 font-semibold uppercase tracking-wider mt-1">100% Rights</span>
-                    </div>
-                    <span className="font-black text-xl text-green-400">${Number(model.buyPrice).toFixed(2)}</span>
-                  </button>
-                  <button onClick={() => handleAddToCart('subscription')} className="w-full flex items-center justify-between p-4 rounded-2xl border-2 border-white/5 hover:border-green-500/50 hover:bg-green-500/10 transition-all group">
-                    <div className="text-left">
-                      <span className="block font-bold text-sm text-white/80">Subscription (50%)</span>
-                      <span className="text-[10px] text-white/60 font-semibold uppercase tracking-wider mt-1">Monthly License</span>
-                    </div>
-                    <span className="font-black text-xl text-white">${(Number(model.buyPrice) * 0.5).toFixed(2)}</span>
-                  </button>
-                  <button onClick={() => handleAddToCart('rent')} className="w-full flex items-center justify-between p-4 rounded-2xl border-2 border-white/5 hover:border-blue-500/50 hover:bg-blue-500/10 transition-all group">
-                    <div className="text-left">
-                      <span className="block font-bold text-sm text-white/80">Rent Access (20%)</span>
-                      <span className="text-[10px] text-white/60 font-semibold uppercase tracking-wider mt-1">Temporary</span>
-                    </div>
-                    <span className="font-black text-xl text-white">${(Number(model.buyPrice) * 0.2).toFixed(2)}</span>
-                  </button>
+                  {(!model.modes || model.modes.buy) && (
+                    <button onClick={() => handleAddToCart('buy')} className="w-full flex items-center justify-between p-4 rounded-2xl border-2 border-green-500/30 bg-green-500/10 hover:bg-green-500/20 hover:border-green-500 transition-all group">
+                      <div className="text-left">
+                        <span className="block font-bold text-sm text-white">Full Ownership</span>
+                        <span className="text-[10px] text-white/70 font-semibold uppercase tracking-wider mt-1">100% Rights</span>
+                      </div>
+                      <span className="font-black text-xl text-green-400">
+                        ${model.prices?.buy ? Number(model.prices.buy).toFixed(2) : Number(model.buyPrice).toFixed(2)}
+                      </span>
+                    </button>
+                  )}
+
+                  {(!model.modes || model.modes.subscription) && (
+                    <button onClick={() => handleAddToCart('subscription')} className="w-full flex items-center justify-between p-4 rounded-2xl border-2 border-white/5 hover:border-green-500/50 hover:bg-green-500/10 transition-all group">
+                      <div className="text-left">
+                        <span className="block font-bold text-sm text-white/80">Subscription</span>
+                        <span className="text-[10px] text-white/60 font-semibold uppercase tracking-wider mt-1">Monthly License</span>
+                      </div>
+                      <span className="font-black text-xl text-white">
+                        ${model.prices?.subscription ? Number(model.prices.subscription).toFixed(2) : (Number(model.buyPrice) * 0.5).toFixed(2)}
+                      </span>
+                    </button>
+                  )}
+
+                  {(!model.modes || model.modes.rent) && (
+                    <button onClick={() => handleAddToCart('rent')} className="w-full flex items-center justify-between p-4 rounded-2xl border-2 border-white/5 hover:border-blue-500/50 hover:bg-blue-500/10 transition-all group">
+                      <div className="text-left">
+                        <span className="block font-bold text-sm text-white/80">Rent Access</span>
+                        <span className="text-[10px] text-white/60 font-semibold uppercase tracking-wider mt-1">Daily Rate</span>
+                      </div>
+                      <span className="font-black text-xl text-white">
+                        ${model.prices?.rent ? Number(model.prices.rent).toFixed(2) : (Number(model.buyPrice) * 0.2).toFixed(2)}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}
 
             {/* Smart Contract File Release section */}
-            {hasAccess && (
+            {hasFileAccess ? (
               <div className="bg-black p-8 rounded-3xl border border-green-500/30 shadow-[0_8px_30px_rgb(0,0,0,0.4)] mt-6 relative overflow-hidden">
                 <div className="absolute inset-0 bg-gradient-to-br from-green-600/10 to-transparent pointer-events-none"></div>
                 <h3 className="font-black text-xl text-white mb-2 flex items-center gap-2 relative z-10">
@@ -194,6 +277,19 @@ export default function AgentDetails() {
                   Download Model File
                 </a>
               </div>
+            ) : (user && (user.name === model.owner || user.name === model.creator) && model.rentedUntil && new Date(model.rentedUntil) > new Date()) && (
+              <div className="bg-black/50 p-8 rounded-3xl border border-white/10 shadow-[0_8px_30px_rgb(0,0,0,0.4)] mt-6 relative overflow-hidden grayscale">
+                <div className="absolute inset-0 bg-red-500/5 pointer-events-none"></div>
+                <h3 className="font-black text-xl text-white/60 mb-2 flex items-center gap-2 relative z-10">
+                  <span className="text-red-400">🔒</span> Download Locked
+                </h3>
+                <p className="text-xs text-white/40 font-medium mb-4 leading-relaxed relative z-10">
+                  The model file is locked for the owner during an active rental period to ensure execution integrity.
+                </p>
+                <div className="w-full flex items-center justify-center p-4 rounded-2xl bg-white/5 border border-white/10 text-white/40 font-bold text-sm relative z-10 cursor-not-allowed">
+                  Locked until {new Date(model.rentedUntil).toLocaleDateString()}
+                </div>
+              </div>
             )}
           </div>
 
@@ -204,7 +300,7 @@ export default function AgentDetails() {
                 <span className="text-[10px] font-black text-green-400 uppercase tracking-widest">{model.category || "AI Model"}</span>
               </div>
               <h1 className="text-4xl md:text-5xl font-black mb-4 tracking-tight leading-tight">{model.name}</h1>
-              
+
               <div className="flex items-center gap-6 pb-8 border-b border-white/10">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-green-600 to-green-400 flex items-center justify-center text-sm font-black text-white shadow-lg">
@@ -216,9 +312,9 @@ export default function AgentDetails() {
                     {isOriginal && <span className="text-[9px] bg-green-500/20 text-green-400 px-2 py-0.5 rounded ml-2 uppercase font-black tracking-widest border border-green-500/20">Creator</span>}
                   </div>
                 </div>
-                
+
                 <div className="flex items-center gap-3 border-l border-white/10 pl-6">
-                  <button 
+                  <button
                     onClick={() => setShowReviews(true)}
                     className="text-center group hover:bg-white/5 p-2 rounded-xl transition-all cursor-pointer"
                   >
@@ -240,12 +336,38 @@ export default function AgentDetails() {
                   Every transaction is immutably recorded. <b className="text-white">5% royalties</b> are automatically distributed to <span className="text-green-400 font-bold">{model.creator}</span> on all secondary sales. Ownership transfers execute instantly upon wallet verification.
                 </p>
               </div>
+
+              {/* Latest Reviews Preview */}
+              <div className="mt-8">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="font-bold text-sm text-white uppercase tracking-widest">Community Feedback</h3>
+                  <button onClick={() => setShowReviews(true)} className="text-[10px] font-black text-green-400 uppercase tracking-widest hover:underline transition-all cursor-pointer">
+                    View All {model.reviews || 0} Reviews →
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  {(!model.reviewsList || model.reviewsList.length === 0) ? (
+                    <p className="text-xs text-white/40 italic">No reviews yet. Be the first to build the trust score!</p>
+                  ) : (
+                    model.reviewsList.slice(-2).reverse().map((review, idx) => (
+                      <div key={idx} className="p-4 rounded-2xl bg-white/5 border border-white/5 flex flex-col gap-2">
+                        <div className="flex justify-between items-center">
+                          <span className="text-[10px] font-black text-white">{review.user}</span>
+                          <div className="text-green-400 text-[10px]">{'★'.repeat(review.rating)}</div>
+                        </div>
+                        <p className="text-xs text-white/70 line-clamp-2 italic">"{review.comment}"</p>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
             </div>
 
             {/* Provenance Log (Transaction History) */}
             <div className="bg-black p-10 rounded-3xl border border-white/10 shadow-[0_8px_30px_rgb(0,0,0,0.4)]">
               <h3 className="font-bold text-xl mb-8 text-white">Provenance Ledger</h3>
-              
+
               <div className="space-y-6">
                 {history.length === 0 ? (
                   <p className="text-sm font-medium text-white/60 bg-black p-4 rounded-xl border border-white/5">No transaction history. This agent has not been traded.</p>
@@ -280,14 +402,14 @@ export default function AgentDetails() {
             <div className="bg-black p-10 rounded-3xl border border-white/10 shadow-[0_8px_30px_rgb(0,0,0,0.4)] mt-8 flex flex-col h-[450px]">
               <div className="flex items-center justify-between mb-6 pb-6 border-b border-white/10">
                 <h3 className="font-bold text-xl text-white flex items-center gap-3">
-                  <span className="w-10 h-10 rounded-xl bg-green-500/10 text-green-400 border border-green-500/20 flex items-center justify-center text-lg shadow-sm">💬</span> 
+                  <span className="w-10 h-10 rounded-xl bg-green-500/10 text-green-400 border border-green-500/20 flex items-center justify-center text-lg shadow-sm">💬</span>
                   Chat with {model.name}
                 </h3>
-                <span className={`text-xs font-bold uppercase tracking-wider px-4 py-2 rounded-lg ${questionsLeft > 0 ? 'bg-green-500/10 text-green-400 border border-green-500/20' : 'bg-green-500/10 text-green-400 border border-green-500/20'}`}>
-                  {questionsLeft === Infinity ? 'Unlimited Access' : `${questionsLeft} Questions Left`}
+                <span className={`text-xs font-bold uppercase tracking-wider px-4 py-2 rounded-lg ${questionsLeft > 0 ? 'bg-green-500/10 text-green-400 border border-green-500/20' : 'bg-red-500/10 text-red-400 border border-red-500/20'}`}>
+                  {questionsLeft === Infinity ? 'Unlimited Access' : questionsLeft === 0 ? 'Access Locked (Rented)' : `${questionsLeft} Questions Left`}
                 </span>
               </div>
-              
+
               <div className="flex-1 overflow-y-auto mb-6 space-y-5 pr-4 custom-scrollbar">
                 {chatMessages.length === 0 ? (
                   <div className="h-full flex items-center justify-center text-center">
@@ -296,11 +418,10 @@ export default function AgentDetails() {
                 ) : (
                   chatMessages.map((msg, idx) => (
                     <div key={idx} className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
-                      <div className={`max-w-[80%] p-4 rounded-2xl text-sm font-medium ${
-                        msg.sender === 'user' 
-                          ? 'bg-gradient-to-r from-green-600 to-green-400 text-white rounded-br-sm shadow-md' 
-                          : 'bg-black text-white rounded-bl-sm border border-white/5'
-                      }`}>
+                      <div className={`max-w-[80%] p-4 rounded-2xl text-sm font-medium ${msg.sender === 'user'
+                        ? 'bg-gradient-to-r from-green-600 to-green-400 text-white rounded-br-sm shadow-md'
+                        : 'bg-black text-white rounded-bl-sm border border-white/5'
+                        }`}>
                         {msg.text}
                       </div>
                     </div>
@@ -309,15 +430,15 @@ export default function AgentDetails() {
               </div>
 
               <form onSubmit={handleSendMessage} className="relative mt-auto">
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   value={currentMessage}
                   onChange={(e) => setCurrentMessage(e.target.value)}
-                  placeholder={questionsLeft > 0 ? "Type your question..." : "Question limit reached."}
+                  placeholder={questionsLeft > 0 ? "Type your question..." : questionsLeft === 0 ? "Chat locked while agent is rented." : "Question limit reached."}
                   disabled={questionsLeft <= 0}
                   className="w-full bg-black border border-white/10 p-5 pr-16 rounded-2xl outline-none focus:border-green-500 focus:bg-black focus:ring-4 ring-green-500/10 transition-all text-sm font-medium text-white disabled:opacity-50"
                 />
-                <button 
+                <button
                   type="submit"
                   disabled={questionsLeft <= 0 || !currentMessage.trim()}
                   className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 bg-green-500 text-white rounded-xl flex items-center justify-center hover:bg-green-500 transition-all duration-300 disabled:opacity-50 disabled:hover:bg-green-500 shadow-sm"
@@ -340,7 +461,7 @@ export default function AgentDetails() {
                     </div>
                     <button onClick={() => setShowUserChat(false)} className="text-white/60 hover:text-green-400 font-bold text-xl transition-colors">✕</button>
                   </div>
-                  
+
                   <div className="flex-1 overflow-y-auto p-6 space-y-4 bg-black">
                     {getConversation(currentOwner).length === 0 ? (
                       <div className="h-full flex flex-col items-center justify-center text-center">
@@ -350,14 +471,13 @@ export default function AgentDetails() {
                     ) : (
                       getConversation(currentOwner).map((msg, idx) => (
                         <div key={idx} className={`flex ${msg.from === user.name ? 'justify-end' : 'justify-start'}`}>
-                          <div className={`max-w-[80%] p-3 rounded-2xl text-sm font-medium ${
-                            msg.from === user.name 
-                              ? 'bg-gradient-to-r from-green-600 to-green-400 text-white rounded-br-sm' 
-                              : 'bg-black border border-white/5 text-white rounded-bl-sm'
-                          }`}>
+                          <div className={`max-w-[80%] p-3 rounded-2xl text-sm font-medium ${msg.from === user.name
+                            ? 'bg-gradient-to-r from-green-600 to-green-400 text-white rounded-br-sm'
+                            : 'bg-black border border-white/5 text-white rounded-bl-sm'
+                            }`}>
                             {msg.text}
                             <span className={`block text-[9px] mt-1 opacity-50 ${msg.from === user.name ? 'text-green-100' : 'text-white/70'}`}>
-                              {new Date(msg.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                              {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                             </span>
                           </div>
                         </div>
@@ -365,7 +485,7 @@ export default function AgentDetails() {
                     )}
                   </div>
 
-                  <form 
+                  <form
                     onSubmit={(e) => {
                       e.preventDefault();
                       if (userMessage.trim()) {
@@ -373,22 +493,38 @@ export default function AgentDetails() {
                         setUserMessage("");
                       }
                     }}
-                    className="p-4 border-t border-white/5 bg-black relative"
+                    className="p-4 border-t border-white/5 bg-black flex items-center gap-2"
                   >
-                    <input 
-                      type="text" 
-                      value={userMessage}
-                      onChange={(e) => setUserMessage(e.target.value)}
-                      placeholder={`Message ${currentOwner}...`}
-                      className="w-full bg-black text-white border border-white/10 p-4 pr-14 rounded-xl outline-none focus:border-green-500 focus:ring-2 ring-green-500/20 transition-all text-sm font-medium placeholder:text-gray-600"
-                    />
-                    <button 
-                      type="submit"
-                      disabled={!userMessage.trim()}
-                      className="absolute right-6 top-1/2 -translate-y-1/2 w-8 h-8 bg-green-500 text-white rounded-lg flex items-center justify-center hover:bg-green-400 transition-all disabled:opacity-50 shadow-sm"
-                    >
-                      ↑
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <label className="p-2.5 rounded-xl hover:bg-white/5 text-white/40 hover:text-green-400 transition-all cursor-pointer group">
+                        <input type="file" className="hidden" onChange={(e) => alert(`File "${e.target.files[0]?.name}" attached to message.`)} />
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.51a2 2 0 0 1-2.83-2.83l8.49-8.48" /></svg>
+                      </label>
+                      <button
+                        type="button"
+                        onMouseDown={() => console.log('Recording...')}
+                        className="p-2.5 rounded-xl hover:bg-white/5 text-white/40 hover:text-green-400 transition-all group"
+                      >
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><line x1="12" y1="19" x2="12" y2="22" /></svg>
+                      </button>
+                    </div>
+
+                    <div className="relative flex-grow">
+                      <input
+                        type="text"
+                        value={userMessage}
+                        onChange={(e) => setUserMessage(e.target.value)}
+                        placeholder={`Message ${currentOwner}...`}
+                        className="w-full bg-white/5 text-white border border-white/10 p-4 pr-14 rounded-2xl outline-none focus:border-green-500 focus:ring-2 ring-green-500/20 transition-all text-sm font-medium placeholder:text-gray-600"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!userMessage.trim()}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 bg-green-500 text-white rounded-xl flex items-center justify-center hover:bg-green-400 transition-all disabled:opacity-50 shadow-lg shadow-green-500/20"
+                      >
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></svg>
+                      </button>
+                    </div>
                   </form>
                 </div>
               </div>
@@ -405,42 +541,146 @@ export default function AgentDetails() {
                     </div>
                     <button onClick={() => setShowReviews(false)} className="text-white/60 hover:text-green-400 font-bold text-xl transition-colors">✕</button>
                   </div>
-                  
+
                   <div className="flex-1 overflow-y-auto p-6 space-y-4 bg-black custom-scrollbar">
-                    {model.reviews === 0 ? (
+                    {(!model.reviewsList || model.reviewsList.length === 0) ? (
                       <div className="py-10 text-center">
                         <span className="text-4xl mb-4 block">⭐</span>
                         <p className="text-white/60 font-medium text-sm">No reviews yet. Be the first to review!</p>
                       </div>
                     ) : (
-                      (model.detailedReviews || dummyReviews).map((review, idx) => (
-                        <div key={idx} className="bg-white/5 border border-white/10 p-4 rounded-2xl">
-                          <div className="flex justify-between items-start mb-2">
-                            <div>
-                              <span className="font-bold text-sm text-white">{review.user}</span>
-                              <span className="ml-2 text-xs text-white/40">{review.date}</span>
+                      model.reviewsList.map((review, idx) => {
+                        const isCreator = model.creator === user?.name;
+                        return (
+                          <div key={review.id || idx} className="bg-white/5 border border-white/10 p-5 rounded-3xl space-y-3">
+                            <div className="flex justify-between items-start">
+                              <div className="flex items-center gap-3">
+                                <div className="w-8 h-8 rounded-full bg-green-500/20 text-green-400 flex items-center justify-center font-black text-xs uppercase tracking-tighter">
+                                  {review.user?.charAt(0).toUpperCase()}
+                                </div>
+                                <div>
+                                  <span className="font-bold text-sm text-white block">{review.user}</span>
+                                  <span className="text-[10px] text-white/40 uppercase tracking-widest">{review.date}</span>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1 bg-green-500/10 px-2 py-0.5 rounded-lg text-green-400 border border-green-500/20">
+                                <span className="text-xs font-black">{review.rating}</span>
+                                <span className="text-[10px]">★</span>
+                              </div>
                             </div>
-                            <div className="flex items-center gap-1 bg-green-500/10 px-2 py-0.5 rounded text-green-400">
-                              <span className="text-xs font-black">{review.rating}</span>
-                              <span className="text-[10px]">★</span>
-                            </div>
+                            <p className="text-sm text-white/80 font-medium leading-relaxed italic">
+                              "{review.comment}"
+                            </p>
+
+                            {/* Owner Reply */}
+                            {review.reply && (
+                              <div className="bg-green-500/5 border-l-2 border-green-500/30 p-3 rounded-r-xl mt-4 ml-4">
+                                <div className="flex items-center gap-2 mb-1">
+                                  <span className="text-[10px] font-black text-green-400 uppercase tracking-[0.2em]">Owner Reply</span>
+                                  <span className="text-[9px] text-white/30 uppercase tracking-widest">• {review.replyDate}</span>
+                                </div>
+                                <p className="text-xs text-white/70 font-medium leading-relaxed">
+                                  {review.reply}
+                                </p>
+                              </div>
+                            )}
+
+                            {/* Owner Reply Form */}
+                            {isCreator && !review.reply && (
+                              <div className="mt-4 pt-4 border-t border-white/5">
+                                <div className="flex gap-2">
+                                  <input
+                                    type="text"
+                                    placeholder="Reply as owner..."
+                                    className="flex-grow bg-black border border-white/10 rounded-xl px-4 py-2 text-[10px] outline-none focus:border-green-500 text-white"
+                                    value={replyForms[review.id] || ""}
+                                    onChange={(e) => setReplyForms({ ...replyForms, [review.id]: e.target.value })}
+                                  />
+                                  <button
+                                    onClick={() => {
+                                      if (replyForms[review.id]) {
+                                        addReviewReply(model.id, review.id, replyForms[review.id]);
+                                        setReplyForms({ ...replyForms, [review.id]: "" });
+                                      }
+                                    }}
+                                    className="bg-green-500 text-white px-3 py-1 rounded-lg text-[9px] font-black uppercase shadow-lg shadow-green-500/20"
+                                  >
+                                    Post
+                                  </button>
+                                </div>
+                              </div>
+                            )}
                           </div>
-                          <p className="text-sm text-white/80 font-medium leading-relaxed">
-                            "{review.comment}"
-                          </p>
-                        </div>
-                      ))
+                        );
+                      })
                     )}
                   </div>
-                  <div className="p-4 border-t border-white/5 bg-black">
-                    <button 
-                      onClick={() => {
-                        alert("Review submission is only available after verifiable usage of the agent.");
-                      }}
-                      className="w-full bg-white/5 hover:bg-white/10 text-white py-3 rounded-xl font-bold text-sm transition-colors border border-white/10"
-                    >
-                      Write a Review
-                    </button>
+
+                  <div className="p-6 border-t border-white/5 bg-black">
+                    {/* Review Submission Form */}
+                    {isReviewing ? (
+                      <div className="space-y-4">
+                        <div className="flex items-center gap-3 justify-center mb-4">
+                          {[1, 2, 3, 4, 5].map(star => (
+                            <button
+                              key={star}
+                              onClick={() => setReviewForm({ ...reviewForm, rating: star })}
+                              className={`text-2xl transition-all ${reviewForm.rating >= star ? 'text-green-400 scale-110 drop-shadow-[0_0_5px_rgba(34,197,94,0.5)]' : 'text-white/10'}`}
+                            >
+                              ★
+                            </button>
+                          ))}
+                        </div>
+                        <textarea
+                          placeholder="Share your experience with this agent..."
+                          className="w-full bg-black border border-white/10 p-4 rounded-2xl text-xs font-medium text-white outline-none focus:border-green-500 resize-none h-24"
+                          value={reviewForm.comment}
+                          onChange={(e) => setReviewForm({ ...reviewForm, comment: e.target.value })}
+                        />
+                        <div className="flex gap-3">
+                          <button
+                            onClick={() => setIsReviewing(false)}
+                            className="flex-1 bg-white/5 text-white/60 py-3 rounded-xl font-bold text-xs uppercase tracking-widest border border-white/5"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            onClick={() => {
+                              if (reviewForm.comment.trim()) {
+                                addReview(model.id, { ...reviewForm, user: user.name });
+                                setReviewForm({ rating: 5, comment: "" });
+                                setIsReviewing(false);
+                                alert("Review posted successfully!");
+                              }
+                            }}
+                            className="flex-1 bg-green-500 text-white py-3 rounded-xl font-black text-xs uppercase tracking-widest shadow-lg shadow-green-500/20"
+                          >
+                            Submit Review
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => {
+                          const hasPurchased = model.history?.some(h => h.to === user?.name);
+                          const isAlreadyReviewer = model.reviewsList?.some(r => r.user === user?.name);
+                          const isCreator = model.creator === user?.name;
+
+                          if (isCreator) {
+                            alert("Creators cannot review their own agents.");
+                          } else if (!hasPurchased) {
+                            alert("Verifiable usage required. Only buyers can review this AI.");
+                          } else if (isAlreadyReviewer) {
+                            alert("You have already reviewed this agent.");
+                          } else {
+                            setIsReviewing(true);
+                          }
+                        }}
+                        className="w-full bg-gradient-to-r from-green-600 to-green-400 text-white py-4 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg hover:shadow-green-500/25 transition-all"
+                      >
+                        Write a Verifiable Review
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

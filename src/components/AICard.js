@@ -2,11 +2,13 @@
 import React from "react";
 import { useCart } from "../contexts/CartContext";
 import { useAI } from "../contexts/AIContext";
+import { useRegion } from "../contexts/RegionContext";
 import Link from "next/link"; // ✅ ADDED
 
 export default function AICard({ model }) {
   const { addToCart } = useCart();
   const { user, removeModel } = useAI(); 
+  const { formatPrice, t } = useRegion();
 
   // Safety check to prevent the "Objects are not valid as React child" error
   if (!model || typeof model !== 'object') return null;
@@ -88,7 +90,7 @@ export default function AICard({ model }) {
         {/* HEALTH BAR */}
         <div className="mt-4">
           <div className="flex justify-between text-[10px] font-bold text-white/60 mb-1.5">
-            <span className="uppercase tracking-wider">Health</span>
+            <span className="uppercase tracking-wider">{t('health')}</span>
             <span className="text-green-400">{model.healthScore || 80}%</span>
           </div>
           <div className="w-full bg-[#0a0a0a] rounded-full h-1.5 overflow-hidden">
@@ -105,12 +107,11 @@ export default function AICard({ model }) {
       <div className="px-6 pb-6 flex justify-between items-end z-10 border-t border-white/5 pt-4 mt-2">
         <div className="flex flex-col">
           <span className="text-[10px] font-medium text-white/60 mb-1 uppercase tracking-wider">
-            {isOwner ? "Asset Value" : "License Fee"}
+            {isOwner ? t('assetValue') : t('licenseFee')}
           </span>
           <div className="flex items-baseline gap-1">
-            <span className="text-green-400 text-sm font-bold">$</span>
             <p className="text-white font-black text-2xl tracking-tight">
-              {Number(model.buyPrice || 0)}
+              {formatPrice(Number(model.buyPrice || 0))}
             </p>
           </div>
 
@@ -118,22 +119,28 @@ export default function AICard({ model }) {
             href={`/details/${model.id}`}
             className="text-[10px] font-bold text-green-400 mt-2 group-hover:text-white flex items-center gap-1 uppercase tracking-widest transition-colors"
           >
-            View Details <span className="text-xs transition-transform group-hover:translate-x-1">→</span>
+            {t('viewDetails')} <span className="text-xs transition-transform group-hover:translate-x-1">→</span>
           </Link>
         </div>
 
         {!isOwner ? (
-          <button
-            onClick={handleAddToCart}
-            className="bg-[#0a0a0a] border border-white/10 hover:bg-gradient-to-r hover:from-green-600 hover:to-green-400 text-white w-12 h-12 rounded-2xl flex items-center justify-center shadow-lg transition-all duration-300 hover:-translate-y-1 hover:shadow-green-500/25"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
-            </svg>
-          </button>
+          (model.status === "Sold Out" || model.status === "Rent Out") ? (
+            <div className="bg-white/5 border border-white/10 text-white/40 px-4 py-2.5 rounded-xl text-[10px] font-black tracking-widest uppercase italic">
+              {model.status}
+            </div>
+          ) : (
+            <button
+              onClick={handleAddToCart}
+              className="bg-[#0a0a0a] border border-white/10 hover:bg-gradient-to-r hover:from-green-600 hover:to-green-400 text-white w-12 h-12 rounded-2xl flex items-center justify-center shadow-lg transition-all duration-300 hover:-translate-y-1 hover:shadow-green-500/25"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
+              </svg>
+            </button>
+          )
         ) : (
           <div className="bg-green-500/10 border border-green-500/20 text-green-400 px-4 py-2.5 rounded-xl text-[10px] font-bold tracking-wide uppercase">
-            Your AI
+            {t('yourAi')}
           </div>
         )}
       </div>

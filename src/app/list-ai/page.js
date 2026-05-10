@@ -9,15 +9,25 @@ export default function ListAI() {
 
   const [formData, setFormData] = useState({
     name: "",
-    buyPrice: "",
-    category: "Productivity",
-    description: "",
-    image: "", // Will hold Base64 string from upload
-    tags: ""
+    tags: "",
+    // New fields for manual pricing and mode selection
+    modes: {
+      buy: true,
+      subscription: false,
+      rent: false
+    },
+    prices: {
+      buy: "",
+      subscription: "",
+      rent: ""
+    },
+    discountCode: "",
+    discountPercent: ""
   });
   const [file, setFile] = useState(null);
   const [modelFileData, setModelFileData] = useState("");
   const [imagePreview, setImagePreview] = useState(null);
+  const [showCustomCategory, setShowCustomCategory] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [isDraggingImage, setIsDraggingImage] = useState(false);
 
@@ -36,9 +46,20 @@ export default function ListAI() {
   const handleSubmit = (e) => {
     e.preventDefault();
 
-    if (!formData.name || !formData.buyPrice || !file) {
-      return alert("Please fill all fields and upload a dummy model file.");
+    const { name, prices, modes } = formData;
+    
+    if (!name || !file) {
+      return alert("Please provide a Model Name and upload your Model File.");
     }
+
+    if (!modes.buy && !modes.subscription && !modes.rent) {
+      return alert("Protocol Error: You must enable at least one Licensing Mode (Ownership, Subscription, or Rent).");
+    }
+
+    // Dynamic Price Validation: Only check prices for enabled modes
+    if (modes.buy && !prices.buy) return alert("Please specify the Full Ownership price.");
+    if (modes.subscription && !prices.subscription) return alert("Please specify the Monthly Subscription price.");
+    if (modes.rent && !prices.rent) return alert("Please specify the Daily Rent price.");
 
     // UPDATED LOGIC: 
     // We explicitly use the logged-in user's name as the creator
@@ -46,7 +67,14 @@ export default function ListAI() {
       id: Date.now().toString(),
       name: formData.name,
       creator: user?.name || "Anonymous", // Force ownership to current user
-      buyPrice: parseFloat(formData.buyPrice),
+      buyPrice: parseFloat(formData.prices.buy), // Kept for legacy/default sorting
+      prices: {
+        buy: modes.buy ? parseFloat(prices.buy) : 0,
+        subscription: modes.subscription ? parseFloat(prices.subscription) : 0,
+        rent: modes.rent ? parseFloat(prices.rent) : 0
+      },
+      buyPrice: modes.buy ? parseFloat(prices.buy) : (modes.subscription ? parseFloat(prices.subscription) : parseFloat(prices.rent)),
+      modes: formData.modes,
       category: formData.category,
       description: formData.description || "An advanced AI agent designed for sophisticated tasks.",
       tags: formData.tags || "",
@@ -54,7 +82,9 @@ export default function ListAI() {
       reviews: 0,
       image: formData.image || "https://images.unsplash.com/photo-1677442136019-21780ecad995?q=80&w=400&h=250&auto=format&fit=crop",
       dummyFileName: file.name,
-      modelFileData: modelFileData || `data:text/plain;charset=utf-8,Simulated%20Model%20Content%20for%20${encodeURIComponent(file.name)}`
+      modelFileData: modelFileData || `data:text/plain;charset=utf-8,Simulated%20Model%20Content%20for%20${encodeURIComponent(file.name)}`,
+      discountCode: formData.discountCode || null,
+      discountPercent: parseFloat(formData.discountPercent) || 0
     };
 
     addModel(newModel);
@@ -94,40 +124,136 @@ export default function ListAI() {
               />
             </div>
 
-            {/* Price & Category Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-white/60 uppercase tracking-widest ml-1">
-                  Price ($)
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  required
-                  placeholder="49.99"
-                  className="w-full p-4 bg-black border border-white/5 rounded-2xl outline-none focus:bg-black focus:border-green-500 focus:ring-4 ring-green-500/10 transition-all text-white placeholder:text-gray-600 font-bold text-sm"
-                  onChange={(e) => setFormData({ ...formData, buyPrice: e.target.value })}
-                />
-              </div>
+            {/* Pricing Models Section */}
+            <div className="space-y-6 bg-white/5 p-6 rounded-3xl border border-white/5">
+              <label className="text-xs font-black text-green-400 uppercase tracking-widest ml-1">
+                Licensing & Pricing Models
+              </label>
 
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-white/60 uppercase tracking-widest ml-1">
-                  Category
-                </label>
-                <div className="relative">
-                  <select
-                    className="w-full p-4 bg-black border border-white/5 rounded-2xl outline-none focus:bg-black focus:border-green-500 focus:ring-4 ring-green-500/10 transition-all text-white font-bold text-sm appearance-none cursor-pointer"
-                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                  >
-                    <option>Productivity</option>
-                    <option>Design</option>
-                    <option>Coding</option>
-                    <option>Audio</option>
-                    <option>Lifestyle</option>
-                  </select>
-                  <span className="absolute right-5 top-1/2 -translate-y-1/2 pointer-events-none text-white/60 text-xs">▼</span>
+              <div className="space-y-6">
+                {/* Full Ownership */}
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 rounded-2xl bg-black border border-white/5 hover:border-green-500/30 transition-all">
+                  <div className="flex items-center gap-4">
+                    <div 
+                      onClick={() => setFormData({ ...formData, modes: { ...formData.modes, buy: !formData.modes.buy } })}
+                      className={`w-6 h-6 rounded-lg border-2 transition-all cursor-pointer flex items-center justify-center ${formData.modes.buy ? 'bg-green-500 border-green-500 shadow-[0_0_10px_rgba(34,197,94,0.4)]' : 'border-white/10 bg-black hover:border-white/20'}`}
+                    >
+                      {formData.modes.buy && (
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                      )}
+                    </div>
+                    <div>
+                      <p className="font-bold text-sm text-white">Full Ownership (Sell)</p>
+                      <p className="text-[10px] text-white/50 font-medium uppercase">Buyer gets 100% rights</p>
+                    </div>
+                  </div>
+                  {formData.modes.buy && (
+                    <input 
+                      type="number" 
+                      placeholder="Enter Buy Price ($)"
+                      value={formData.prices.buy}
+                      onChange={(e) => setFormData({ ...formData, prices: { ...formData.prices, buy: e.target.value } })}
+                      className="w-full md:w-40 p-3 bg-black border border-white/10 rounded-xl text-sm font-bold text-green-400 outline-none focus:border-green-500"
+                    />
+                  )}
+                </div>
+
+                {/* Subscription */}
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 rounded-2xl bg-black border border-white/5 hover:border-green-500/30 transition-all">
+                  <div className="flex items-center gap-4">
+                    <div 
+                      onClick={() => setFormData({ ...formData, modes: { ...formData.modes, subscription: !formData.modes.subscription } })}
+                      className={`w-6 h-6 rounded-lg border-2 transition-all cursor-pointer flex items-center justify-center ${formData.modes.subscription ? 'bg-green-500 border-green-500 shadow-[0_0_10px_rgba(34,197,94,0.4)]' : 'border-white/10 bg-black hover:border-white/20'}`}
+                    >
+                      {formData.modes.subscription && (
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                      )}
+                    </div>
+                    <div>
+                      <p className="font-bold text-sm text-white">Monthly Subscription</p>
+                      <p className="text-[10px] text-white/50 font-medium uppercase">Recurring usage license</p>
+                    </div>
+                  </div>
+                  {formData.modes.subscription && (
+                    <input 
+                      type="number" 
+                      placeholder="Monthly Price ($)"
+                      value={formData.prices.subscription}
+                      onChange={(e) => setFormData({ ...formData, prices: { ...formData.prices, subscription: e.target.value } })}
+                      className="w-full md:w-40 p-3 bg-black border border-white/10 rounded-xl text-sm font-bold text-green-400 outline-none focus:border-green-500"
+                    />
+                  )}
+                </div>
+
+                {/* Renting */}
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 rounded-2xl bg-black border border-white/5 hover:border-green-500/30 transition-all">
+                  <div className="flex items-center gap-4">
+                    <div 
+                      onClick={() => setFormData({ ...formData, modes: { ...formData.modes, rent: !formData.modes.rent } })}
+                      className={`w-6 h-6 rounded-lg border-2 transition-all cursor-pointer flex items-center justify-center ${formData.modes.rent ? 'bg-green-500 border-green-500 shadow-[0_0_10px_rgba(34,197,94,0.4)]' : 'border-white/10 bg-black hover:border-white/20'}`}
+                    >
+                      {formData.modes.rent && (
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                      )}
+                    </div>
+                    <div>
+                      <p className="font-bold text-sm text-white">Daily Rent</p>
+                      <p className="text-[10px] text-white/50 font-medium uppercase">Lock access for duration</p>
+                    </div>
+                  </div>
+                  {formData.modes.rent && (
+                    <input 
+                      type="number" 
+                      placeholder="Price Per Day ($)"
+                      value={formData.prices.rent}
+                      onChange={(e) => setFormData({ ...formData, prices: { ...formData.prices, rent: e.target.value } })}
+                      className="w-full md:w-40 p-3 bg-black border border-white/10 rounded-xl text-sm font-bold text-green-400 outline-none focus:border-green-500"
+                    />
+                  )}
                 </div>
               </div>
+            </div>
+
+            <div className="space-y-4">
+              <label className="text-xs font-bold text-white/60 uppercase tracking-widest ml-1">
+                Category
+              </label>
+              <div className="relative">
+                <select
+                  className="w-full p-4 bg-black border border-white/5 rounded-2xl outline-none focus:bg-black focus:border-green-500 focus:ring-4 ring-green-500/10 transition-all text-white font-bold text-sm appearance-none cursor-pointer"
+                  value={showCustomCategory ? "Custom" : formData.category}
+                  onChange={(e) => {
+                    if (e.target.value === "Custom") {
+                      setShowCustomCategory(true);
+                      setFormData({ ...formData, category: "" });
+                    } else {
+                      setShowCustomCategory(false);
+                      setFormData({ ...formData, category: e.target.value });
+                    }
+                  }}
+                >
+                  <option>Productivity</option>
+                  <option>Design</option>
+                  <option>Coding</option>
+                  <option>Audio</option>
+                  <option>Lifestyle</option>
+                  <option value="Custom">Other / Custom Category</option>
+                </select>
+                <span className="absolute right-5 top-1/2 -translate-y-1/2 pointer-events-none text-white/60 text-xs">▼</span>
+              </div>
+              
+              {showCustomCategory && (
+                <div className="animate-in fade-in slide-in-from-top-2 duration-300">
+                  <input
+                    type="text"
+                    required
+                    placeholder="Enter your custom category name..."
+                    className="w-full p-4 bg-white/5 border border-green-500/30 rounded-2xl outline-none focus:border-green-500 transition-all text-green-400 placeholder:text-gray-600 font-bold text-sm shadow-[0_0_15px_rgba(34,197,94,0.1)]"
+                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                  />
+                  <p className="text-[10px] text-green-500/50 mt-2 ml-1 font-bold uppercase tracking-widest">A custom category will be created on the network.</p>
+                </div>
+              )}
             </div>
 
             {/* Description */}
@@ -170,22 +296,25 @@ export default function ListAI() {
                 />
 
                 {imagePreview ? (
-                  <div className="w-full h-32 relative rounded-2xl overflow-hidden">
+                  <div className="w-full h-40 relative rounded-2xl overflow-hidden">
                     <img src={imagePreview} alt="Preview" className="w-full h-full object-cover" />
-                    <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                      <span className="text-white font-bold text-sm">Change Image</span>
+                    <div className="absolute inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-300">
+                      <div className="flex flex-col items-center gap-2">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-green-400"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                        <span className="text-white font-black text-[10px] uppercase tracking-widest">Update Visuals</span>
+                      </div>
                     </div>
                   </div>
                 ) : (
                   <>
-                    <div className={`text-3xl transition-transform duration-500 ${isDraggingImage ? 'scale-125' : 'group-hover:-translate-y-1'}`}>
-                      🖼️
+                    <div className={`p-4 rounded-2xl bg-white/5 text-green-400 transition-all duration-500 ${isDraggingImage ? 'scale-125 rotate-6 bg-green-500/10' : 'group-hover:-translate-y-1'}`}>
+                      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
                     </div>
                     <div className="text-center">
-                      <p className="text-white font-bold text-sm">
-                        Upload Cover Photo <span className="text-white/60 font-medium ml-1">or drag & drop</span>
+                      <p className="text-white font-black text-xs uppercase tracking-widest">
+                        Upload Agent <span className="text-green-400">Visuals</span>
                       </p>
-                      <p className="text-gray-600 text-xs font-medium mt-1">Recommended: 800x600px (JPG, PNG)</p>
+                      <p className="text-white/30 text-[9px] font-bold uppercase tracking-[0.2em] mt-2">Recommended: 800x600px • PNG, JPG</p>
                     </div>
                   </>
                 )}
@@ -205,6 +334,40 @@ export default function ListAI() {
               />
             </div>
 
+            {/* Discount Section */}
+            <div className="space-y-6 bg-white/5 p-6 rounded-3xl border border-white/5">
+              <label className="text-xs font-black text-green-400 uppercase tracking-widest ml-1">
+                Promotions & Discounts
+              </label>
+              
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="space-y-2">
+                  <label className="text-[10px] font-bold text-white/40 uppercase tracking-widest ml-1">
+                    Discount Code
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. SAVE20"
+                    className="w-full p-4 bg-black border border-white/10 rounded-2xl outline-none focus:border-green-500 text-white font-bold text-sm"
+                    onChange={(e) => setFormData({ ...formData, discountCode: e.target.value.toUpperCase() })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-[10px] font-bold text-white/40 uppercase tracking-widest ml-1">
+                    Discount Percentage (%)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    placeholder="e.g. 20"
+                    className="w-full p-4 bg-black border border-white/10 rounded-2xl outline-none focus:border-green-500 text-green-400 font-bold text-sm"
+                    onChange={(e) => setFormData({ ...formData, discountPercent: e.target.value })}
+                  />
+                </div>
+              </div>
+            </div>
+
             {/* Advanced File Upload Dropzone */}
             <div className="space-y-2">
               <label className="text-xs font-bold text-white/60 uppercase tracking-widest ml-1">
@@ -222,7 +385,7 @@ export default function ListAI() {
               >
                 <input
                   type="file"
-                  className="absolute inset-0 opacity-0 cursor-pointer"
+                  className="absolute inset-0 opacity-0 cursor-pointer z-20"
                   onChange={(e) => {
                     const selectedFile = e.target.files[0];
                     if (selectedFile) {
@@ -235,15 +398,19 @@ export default function ListAI() {
                   }}
                 />
 
-                <div className={`text-4xl transition-transform duration-500 ${isDragging ? 'scale-125' : 'group-hover:-translate-y-1'}`}>
-                  {file ? "✅" : "📁"}
+                <div className={`p-5 rounded-[24px] transition-all duration-700 flex items-center justify-center ${file ? 'bg-green-500 shadow-[0_0_30px_rgba(34,197,94,0.3)] rotate-[360deg]' : 'bg-white/5 text-white/40 group-hover:text-green-400'}`}>
+                  {file ? (
+                    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" className="animate-in zoom-in duration-500"><polyline points="20 6 9 17 4 12"/></svg>
+                  ) : (
+                    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></svg>
+                  )}
                 </div>
 
-                <div className="text-center">
-                  <p className="text-white font-bold text-sm">
-                    {file ? file.name : <>Drag & drop or <span className="text-green-400">click to select</span></>}
+                <div className="text-center relative z-10">
+                  <p className={`text-sm font-black uppercase tracking-[0.2em] transition-colors ${file ? 'text-green-400' : 'text-white'}`}>
+                    {file ? file.name : <>Inject <span className="text-green-400">Model File</span></>}
                   </p>
-                  <p className="text-gray-600 text-xs font-medium mt-2">Maximum file size: 500MB</p>
+                  <p className="text-white/20 text-[10px] font-black uppercase tracking-[0.3em] mt-3">{file ? "Signal Verified & Ready" : "Drag & drop or click to select (.zip, .bin)"}</p>
                 </div>
               </div>
             </div>

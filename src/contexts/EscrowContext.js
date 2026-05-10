@@ -28,7 +28,7 @@ export const EscrowProvider = ({ children }) => {
     fetch('/api/db', { method: 'POST', body: JSON.stringify({ action: 'set', key: 'escrow_transactions', value: newEscrows }) });
   };
 
-  const initiateEscrow = (buyerName, sellerName, agentId, amount, mode, agentName) => {
+  const initiateEscrow = (buyerName, sellerName, agentId, amount, mode, agentName, rentDays = 1) => {
     const newEscrow = {
       id: Date.now().toString() + Math.floor(Math.random() * 1000),
       buyerName,
@@ -37,6 +37,7 @@ export const EscrowProvider = ({ children }) => {
       agentName,
       amount,
       mode,
+      rentDays,
       status: "pending", // pending, completed, cancelled
       createdAt: new Date().toISOString()
     };
@@ -53,7 +54,7 @@ export const EscrowProvider = ({ children }) => {
     if (!escrow || escrow.status !== "pending") return false;
 
     // finalizeTransfer handles the actual ownership change AND paying out to the seller/creator
-    const success = finalizeTransfer(escrow.agentId, escrow.buyerName, escrow.mode, escrow.amount);
+    const success = finalizeTransfer(escrow.agentId, escrow.buyerName, escrow.mode, escrow.amount, escrow.rentDays);
     
     if (success) {
       const updated = escrows.map(e => e.id === escrowId ? { ...e, status: "completed", completedAt: new Date().toISOString() } : e);

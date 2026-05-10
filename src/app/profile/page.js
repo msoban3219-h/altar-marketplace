@@ -3,12 +3,14 @@ import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "../../contexts/AuthContext";
 import { useAI } from "../../contexts/AIContext";
 import { useEscrow } from "../../contexts/EscrowContext";
+import { useRegion } from "../../contexts/RegionContext";
 import Link from "next/link";
 
 export default function Profile() {
   const { user, userAvatar, updateUserAvatar } = useAuth();
-  const { aiModels, updateAgentPrice, removeModel } = useAI();
+  const { aiModels, updateAgentPrice, removeModel, resellAgent } = useAI();
   const { escrows, releaseFunds } = useEscrow();
+  const { formatPrice, t } = useRegion();
   const [mounted, setMounted] = useState(false);
 
   // --- UPDATED STATE FOR TOGGLE ---
@@ -24,10 +26,10 @@ export default function Profile() {
       alert("Please enter a valid price");
       return;
     }
-    updateAgentPrice(agentId, newPrice);
+    resellAgent(agentId, newPrice);
     setResellAgentId(null);
     setNewPrice("");
-    alert("Agent price updated successfully! It is now listed on the secondary market.");
+    alert("Agent successfully listed on the secondary market! Its 'Sold Out' status has been cleared.");
   };
 
   // Load saved data and prevent hydration mismatch
@@ -35,27 +37,39 @@ export default function Profile() {
     setMounted(true);
   }, []);
 
-  /**
-   * FILTER LOGIC: 
-   * This computes which agents appear in "My AI Agents"
-   * It includes agents the user created, bought, or is currently renting.
-   */
   const myAgents = useMemo(() => {
     if (!aiModels || !user) return [];
 
     return aiModels.filter((model) => {
-      // 1. Check if the logged-in user is the creator
-      const isCreator = model.creator === user.name;
+      // 1. Check if the logged-in user is the current permanent owner
+      // (This is either the original creator if never sold, or the buyer if a Full Buy occurred)
+      const isOwner = model.owner ? model.owner === user.name : model.creator === user.name;
 
-      // 2. Check if the logged-in user is the current permanent owner
-      const isOwner = model.owner === user.name;
+      // 2. Check if the agent is currently actively rented
+      const isRented = model.rentedUntil && new Date(model.rentedUntil) > new Date();
+      
+      // Find the last person who rented it
+      const lastRentTx = model.history?.slice().reverse().find(h => h.action === 'Rented');
+      const isCurrentRenter = isRented && lastRentTx && lastRentTx.to === user.name;
 
-      // 3. Check if the logged-in user has rented or shared the agent
-      const hasRentedOrShared = model.history?.some(h =>
-        h.to === user.name && (h.action === 'Rented' || h.action === 'Subscribed')
+      // 3. Check if the user is a subscriber
+      const isSubscriber = model.history?.some(h => 
+        h.to === user.name && h.action === 'Subscribed'
       );
 
-      return isCreator || isOwner || hasRentedOrShared;
+      // Rule Evaluation
+      if (isOwner) {
+        // If they are the owner, they have access UNLESS it is currently rented to someone else
+        if (isRented && !isCurrentRenter) {
+          return false; // Owner access is LOCKED for the days of rent
+        }
+        return true; // Full access for Owner or Subscriber-Owner
+      } else {
+        // If they are NOT the owner (e.g. Previous Owner who sold it, or a new renter/subscriber)
+        if (isCurrentRenter) return true; // Renters have access during rent
+        if (model.isSubscribed && model.history?.some(h => h.to === user.name && h.action === 'Subscribed')) return true; // Active subscribers
+        return false; // Previous owner loses access after Full Buy
+      }
     });
   }, [aiModels, user]);
 
@@ -198,15 +212,14 @@ export default function Profile() {
                   </div>
                   <h3 className="font-black text-xl text-white mb-1">{escrow.agentName}</h3>
                   <p className="text-sm font-medium text-white/70">
-                    Seller: <span className="text-white">{escrow.sellerName}</span> • Amount Locked: <span className="text-green-400 font-bold">${Number(escrow.amount).toFixed(2)}</span>
+                    Seller: <span className="text-white">{escrow.sellerName}</span> • Amount Locked: <span className="text-green-400 font-bold">{formatPrice(Number(escrow.amount))}</span>
                   </p>
                 </div>
-                <button
-                  onClick={() => releaseFunds(escrow.id)}
-                  className="w-full md:w-auto bg-gradient-to-r from-green-600 to-green-400 text-white px-8 py-4 rounded-2xl font-black uppercase text-xs hover:shadow-lg hover:shadow-green-500/25 transition-all duration-300 active:scale-95 whitespace-nowrap"
-                >
-                  Confirm Delivery & Release Funds
-                </button>
+                <div className="text-right">
+                  <span className="inline-block border border-white/10 rounded-xl px-4 py-3 text-xs font-bold text-white/60 bg-black">
+                    Waiting for seller to accept payment & release agent
+                  </span>
+                </div>
               </div>
             ))}
 
@@ -220,14 +233,15 @@ export default function Profile() {
                   </div>
                   <h3 className="font-black text-xl text-white mb-1">{escrow.agentName}</h3>
                   <p className="text-sm font-medium text-white/70">
-                    Buyer: <span className="text-white">{escrow.buyerName}</span> • Amount Pending: <span className="text-green-400 font-bold">${Number(escrow.amount).toFixed(2)}</span>
+                    Buyer: <span className="text-white">{escrow.buyerName}</span> • Amount Pending: <span className="text-green-400 font-bold">{formatPrice(Number(escrow.amount))}</span>
                   </p>
                 </div>
-                <div className="text-right">
-                  <span className="inline-block border border-white/10 rounded-xl px-4 py-3 text-xs font-bold text-white/60 bg-black">
-                    Waiting for buyer to release
-                  </span>
-                </div>
+                <button
+                  onClick={() => releaseFunds(escrow.id)}
+                  className="w-full md:w-auto bg-gradient-to-r from-green-600 to-green-400 text-white px-8 py-4 rounded-2xl font-black uppercase text-xs hover:shadow-lg hover:shadow-green-500/25 transition-all duration-300 active:scale-95 whitespace-nowrap"
+                >
+                  Accept Payment & Release Agent
+                </button>
               </div>
             ))}
           </div>
@@ -266,15 +280,17 @@ export default function Profile() {
                           <h3 className="font-black text-white text-lg">{agent.name}</h3>
                         </Link>
                         <p className="text-[10px] font-bold text-white/60 uppercase tracking-widest mt-1">
-                          {agent.creator === user.name ? (
-                            <span className="text-green-400">Your Listing</span>
-                          ) : agent.owner === user.name ? (
+                          {agent.owner === user.name && agent.creator !== user.name ? (
                             <span className="text-green-400">Purchased Agent</span>
+                          ) : agent.creator === user.name && !agent.owner ? (
+                            <span className="text-green-400">Your Listing {agent.isSubscribed ? " (Subscribed)" : ""}</span>
+                          ) : agent.isSubscribed ? (
+                            <span className="text-green-400">Active Subscription</span>
                           ) : (
                             <span className="text-green-400">Licensed Service</span>
                           )}
-                          {" "}• Health: <span className="text-white/80">{agent.healthScore || 100}%</span>
-                          {" "}• Price: <span className="text-green-400 font-bold">${agent.buyPrice || 0}</span>
+                          {" "}• {t('health')}: <span className="text-white/80">{agent.healthScore || 100}%</span>
+                          {" "}• Price: <span className="text-green-400 font-bold">{formatPrice(agent.buyPrice || 0)}</span>
                         </p>
                       </div>
                     </div>
@@ -298,7 +314,7 @@ export default function Profile() {
                         View Ledger
                       </Link>
 
-                      {agent.creator === user.name && (
+                      {agent.creator === user.name && !agent.owner && (
                         <button
                           onClick={() => handleUnlist(agent.id)}
                           className="text-green-400 hover:text-green-500 font-black text-[10px] uppercase tracking-widest p-2 transition-colors"
@@ -339,7 +355,7 @@ export default function Profile() {
                       <p className="text-[9px] font-black uppercase tracking-widest text-white/60 mb-2">Latest Transaction</p>
                       <div className="flex justify-between items-center text-xs font-bold text-white/80">
                         <span>{agent.history[agent.history.length - 1].action} by {agent.history[agent.history.length - 1].to || agent.history[agent.history.length - 1].user || "Unknown"}</span>
-                        <span className="text-green-400 bg-green-500/10 border border-green-500/20 px-2 py-0.5 rounded">${Number(agent.history[agent.history.length - 1].amount || 0).toFixed(2)}</span>
+                        <span className="text-green-400 bg-green-500/10 border border-green-500/20 px-2 py-0.5 rounded">{formatPrice(Number(agent.history[agent.history.length - 1].amount || 0))}</span>
                       </div>
                     </div>
                   )}

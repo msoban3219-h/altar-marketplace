@@ -1,10 +1,12 @@
 "use client";
 import { useState, useEffect } from "react";
 import { useAuth } from "../../contexts/AuthContext";
+import { useRegion } from "../../contexts/RegionContext";
 import Link from "next/link";
 
 export default function Wallet() {
   const { user, addFunds } = useAuth();
+  const { formatPrice, t } = useRegion();
   const [mounted, setMounted] = useState(false);
   const [topUpAmount, setTopUpAmount] = useState("");
   const [showTopUpModal, setShowTopUpModal] = useState(false);
@@ -69,7 +71,7 @@ export default function Wallet() {
             <span className="text-[10px] font-bold text-green-300 uppercase tracking-widest">Altar Secure Pay</span>
           </div>
           <h1 className="text-4xl font-black text-white tracking-tighter">
-            MY <span className="text-transparent bg-clip-text bg-gradient-to-r from-green-400 to-green-400">WALLET</span>
+            MY <span className="text-transparent bg-clip-text bg-gradient-to-r from-green-400 to-green-400">{t('wallet').toUpperCase()}</span>
           </h1>
           <p className="text-white/60 font-bold uppercase tracking-widest text-[10px] mt-2">
             Secure Funds Management
@@ -84,12 +86,11 @@ export default function Wallet() {
             </svg>
           </div>
           <div className="relative z-10">
-            <h2 className="text-green-300 font-bold uppercase tracking-widest text-[10px] mb-2">Available Balance</h2>
+            <h2 className="text-green-300 font-bold uppercase tracking-widest text-[10px] mb-2">{t('walletBalance')}</h2>
             <div className="flex items-end gap-2">
               <span className="text-white text-6xl font-black tracking-tighter">
-                ${(user.walletBalance || 0).toFixed(2)}
+                {formatPrice(user.walletBalance || 0)}
               </span>
-              <span className="text-green-400 font-black text-lg mb-2">USD</span>
             </div>
             <div className="mt-8 flex justify-between items-center text-[10px] font-mono text-white/60">
               <span className="tracking-widest">ID: **** **** **** {user.id?.slice(-4) || "0000"}</span>
@@ -106,6 +107,44 @@ export default function Wallet() {
           >
             Add Funds
           </button>
+        </div>
+
+        {/* Transaction History Section */}
+        <div className="mt-12 pt-10 border-t border-white/5">
+          <div className="flex items-center justify-between mb-8">
+            <h3 className="font-black text-xl text-white tracking-tight uppercase">History</h3>
+            <span className="text-[10px] font-black text-white/40 uppercase tracking-[0.2em]">Latest 10 Transactions</span>
+          </div>
+
+          <div className="space-y-4">
+            {!user.transactions || user.transactions.length === 0 ? (
+              <div className="text-center py-10 bg-white/5 rounded-3xl border border-white/5">
+                <p className="text-white/40 text-sm font-medium tracking-wide">No transactions recorded yet.</p>
+              </div>
+            ) : (
+              user.transactions.slice(0, 10).map((tx, idx) => (
+                <div key={tx.id || idx} className="flex items-center justify-between p-5 rounded-2xl bg-white/5 border border-white/5 hover:bg-white/10 transition-all">
+                  <div className="flex items-center gap-4">
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg ${
+                      tx.amount > 0 ? 'bg-green-500/10 text-green-400' : 'bg-red-500/10 text-red-400'
+                    }`}>
+                      {tx.type === 'Income' ? '💰' : tx.type === 'Deposit' ? '📥' : '📤'}
+                    </div>
+                    <div>
+                      <p className="font-bold text-sm text-white">{tx.description || tx.type}</p>
+                      <p className="text-[10px] text-white/50 font-medium uppercase tracking-wider">{new Date(tx.date).toLocaleDateString()} • {tx.type}</p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <p className={`font-black text-lg ${tx.amount > 0 ? 'text-green-400' : 'text-white'}`}>
+                      {tx.amount > 0 ? '+' : ''}{formatPrice(tx.amount)}
+                    </p>
+                    <span className="text-[9px] text-white/40 font-mono">{tx.id?.slice(-8)}</span>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       </div>
 
@@ -181,53 +220,69 @@ export default function Wallet() {
 
       {/* Receipt Modal */}
       {receiptData && (
-        <div className="fixed inset-0 bg-black/90 backdrop-blur-xl z-[200] flex items-center justify-center p-6">
-          <div className="bg-black border border-white/10 rounded-3xl w-full max-w-sm p-8 relative shadow-[0_0_50px_rgba(34,197,94,0.15)] overflow-hidden font-mono text-white/80">
-            {/* Holographic background effect */}
-            <div className="absolute inset-0 bg-gradient-to-br from-green-500/5 to-transparent pointer-events-none"></div>
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-[200] flex items-center justify-center p-6">
+          <div id="receipt-modal" className="bg-black border border-green-500/30 rounded-[32px] w-full max-w-[280px] p-6 relative shadow-[0_0_50px_rgba(0,0,0,1)] overflow-hidden font-mono text-white/80 animate-receipt-unfold flex flex-col items-center">
             
-            <div className="text-center mb-6 pb-6 border-b border-white/10 border-dashed relative z-10">
-              <div className="w-12 h-12 bg-green-500/10 text-green-400 rounded-full flex items-center justify-center text-2xl mx-auto mb-3 shadow-[0_0_15px_rgba(34,197,94,0.3)]">
-                ✓
-              </div>
-              <h2 className="text-xl font-bold text-white tracking-widest uppercase">Transaction Receipt</h2>
-              <p className="text-xs text-green-400 mt-1">Altar Secure Network</p>
+            {/* Animated Scanline Effect */}
+            <div className="absolute inset-0 pointer-events-none overflow-hidden opacity-20">
+              <div className="w-full h-[2px] bg-green-400 animate-scanline shadow-[0_0_15px_rgba(34,197,94,1)]"></div>
             </div>
 
-            <div className="space-y-4 text-sm relative z-10">
-              <div className="flex justify-between">
-                <span className="text-white/50">Receipt ID:</span>
+            {/* Holographic background effect */}
+            <div className="absolute inset-0 bg-gradient-to-br from-green-500/10 via-transparent to-green-500/5 pointer-events-none"></div>
+            
+            <div className="text-center mb-4 pb-4 border-b border-white/10 border-dashed relative z-10 w-full">
+              <div className="w-10 h-10 bg-green-500/20 text-green-400 rounded-xl flex items-center justify-center text-xl mx-auto mb-2 shadow-[0_0_20px_rgba(34,197,94,0.4)] -rotate-3">
+                💰
+              </div>
+              <h2 className="text-lg font-black text-white tracking-[0.2em] uppercase italic">Injected</h2>
+              <p className="text-[8px] text-green-400 mt-1 font-black tracking-widest uppercase">Altar Treasury</p>
+            </div>
+
+            <div className="space-y-3 text-[9px] relative z-10 uppercase tracking-wider w-full">
+              <div className="flex justify-between items-center p-1">
+                <span className="text-white/40">ID:</span>
                 <span className="font-bold text-white">{receiptData.id}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-white/50">Date:</span>
+              <div className="flex justify-between items-center p-1">
+                <span className="text-white/40">DATE:</span>
                 <span className="font-bold text-white">{receiptData.date}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-white/50">Type:</span>
-                <span className="font-bold text-white">{receiptData.type}</span>
+              <div className="flex justify-between items-center p-1">
+                <span className="text-white/40">TYPE:</span>
+                <span className="font-bold text-white uppercase italic">{receiptData.type}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-white/50">Method:</span>
+              <div className="flex justify-between items-center p-1">
+                <span className="text-white/40">NET:</span>
                 <span className="font-bold text-white">{receiptData.method}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-white/50">Status:</span>
-                <span className="font-bold text-green-400">{receiptData.status}</span>
+              <div className="flex justify-between items-center p-2 mt-2 rounded-xl bg-green-500/10 border border-green-500/20">
+                <span className="text-[8px] text-green-400 font-black">STATUS:</span>
+                <span className="font-black text-green-400 animate-pulse">{receiptData.status}</span>
               </div>
             </div>
 
-            <div className="mt-6 pt-6 border-t border-white/10 border-dashed flex justify-between items-end relative z-10">
-              <span className="text-sm text-white/50 uppercase tracking-wider">Amount Paid</span>
-              <span className="text-2xl font-black text-green-400">${receiptData.amount.toFixed(2)}</span>
+            <div className="mt-4 pt-4 border-t border-white/10 border-dashed flex flex-col items-center relative z-10 w-full text-center">
+              <span className="text-[9px] text-white/30 uppercase tracking-[0.3em] mb-1">Injected</span>
+              <span className="text-3xl font-black text-green-400">
+                +{formatPrice(receiptData.amount)}
+              </span>
             </div>
 
-            <button 
-              onClick={() => setReceiptData(null)}
-              className="w-full mt-8 bg-white/5 border border-white/10 hover:bg-white/10 text-white py-3 rounded-xl font-bold text-xs uppercase tracking-widest transition-all relative z-10"
-            >
-              Close Receipt
-            </button>
+            <div className="flex flex-col gap-2 w-full mt-6 relative z-10">
+              <button 
+                onClick={() => window.print()}
+                className="w-full bg-white/5 border border-white/10 hover:bg-white/10 text-white/60 py-2 rounded-xl font-bold text-[8px] uppercase tracking-widest transition-all"
+              >
+                Take Screenshot / PDF
+              </button>
+              <button 
+                onClick={() => setReceiptData(null)}
+                className="w-full bg-green-500/20 border border-green-500/40 hover:bg-green-500/30 text-green-400 py-3 rounded-2xl font-black text-[10px] uppercase tracking-[0.4em] transition-all hover:shadow-[0_0_20px_rgba(34,197,94,0.2)] active:scale-95"
+              >
+                PROCEED
+              </button>
+            </div>
           </div>
         </div>
       )}

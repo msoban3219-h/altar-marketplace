@@ -3,105 +3,223 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useCart } from "../contexts/CartContext";
 import { useAuth } from "../contexts/AuthContext";
+import { useRegion } from "../contexts/RegionContext";
 import { usePathname } from "next/navigation";
 
 export default function Header() {
   const { cartItems } = useCart();
   const { user, userAvatar, logout } = useAuth();
+  const { settings, updateSettings, t } = useRegion();
   const [mounted, setMounted] = useState(false);
   const pathname = usePathname();
+
+  const [tempSettings, setTempSettings] = useState({ ...settings });
+  const [isModalOpen, setIsModalOpen] = useState(false);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
+  const countries = [
+    { code: "PK", name: "Pakistan", flag: "🇵🇰" },
+    { code: "UK", name: "United Kingdom", flag: "🇬🇧" },
+    { code: "US", name: "United States", flag: "🇺🇸" },
+    { code: "AE", name: "United Arab Emirates", flag: "🇦🇪" },
+    { code: "FR", name: "France", flag: "🇫🇷" },
+    { code: "DE", name: "Germany", flag: "🇩🇪" },
+    { code: "SA", name: "Saudi Arabia", flag: "🇸🇦" },
+    { code: "PKR", name: "Pakistan", flag: "🇵🇰" },
+  ];
+
+  const languages = [
+    { code: "EN", name: "English" },
+    { code: "UR", name: "Urdu" },
+    { code: "AR", name: "Arabic" },
+    { code: "FR", name: "French" },
+  ];
+
+  const currencies = [
+    { code: "PKR", symbol: "Rs", name: "Pakistani Rupee" },
+    { code: "GBP", symbol: "£", name: "British Pound" },
+    { code: "USD", symbol: "$", name: "US Dollar" },
+    { code: "EUR", symbol: "€", name: "Euro" },
+    { code: "AED", symbol: "د.إ", name: "UAE Dirham" },
+  ];
+
+  const handleSave = () => {
+    updateSettings(tempSettings);
+    setIsModalOpen(false);
+  };
+
+  if (!mounted) return null;
+
   return (
-    <nav className="sticky top-0 z-50 px-4 py-4 sm:px-6">
-      <div className="max-w-[1400px] mx-auto bg-black/80 backdrop-blur-xl border border-white/10 shadow-[0_8px_30px_rgb(0,0,0,0.4)] rounded-2xl px-6 py-3 flex justify-between items-center transition-all duration-300 hover:border-green-500/30">
+    <>
+      <nav className="fixed top-0 left-0 right-0 z-50 px-4 py-4 sm:px-8 transition-all duration-500">
+        <div className="max-w-[1400px] mx-auto bg-black/40 backdrop-blur-3xl border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.5)] rounded-[2rem] transition-all duration-500 hover:border-green-500/20 group/nav overflow-hidden">
+          {/* Animated Inner Shine */}
+          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/5 to-transparent -translate-x-full group-hover/nav:translate-x-full transition-transform duration-1000"></div>
+          
+          <div className="relative px-6 py-2.5 flex justify-between items-center">
+            {/* Logo Section */}
+            <div className="flex flex-col group/logo">
+              <Link href="/" className="text-white font-black text-2xl tracking-tighter flex items-center gap-1 group-hover/logo:text-green-400 transition-colors">
+                ALTAR<span className="text-green-500 animate-pulse">_</span>
+              </Link>
+              <div className="flex items-center gap-2">
+                <span className="w-1 h-1 bg-green-500 rounded-full animate-flicker"></span>
+                <p className="text-[7px] uppercase tracking-[0.5em] text-white/30 font-black">AI Marketplace</p>
+              </div>
+            </div>
 
-        {/* Logo Section */}
-        <div className="flex flex-col group">
-          <Link href="/" className="text-white font-black text-2xl tracking-tighter hover:text-green-400 transition-colors">
-            ALTAR<span className="text-green-500 inline-block group-hover:scale-125 transition-transform duration-300">.</span>
-          </Link>
-          <p className="hidden sm:block text-[8px] uppercase tracking-[0.3em] text-green-400 font-bold leading-tight">
-            Premium AI Network
-          </p>
-        </div>
-
-        {/* Navigation Links */}
-        <div className="flex items-center gap-6 md:gap-8 text-[14px] font-bold text-white/80">
-          <Link
-            href="/"
-            className={`hover:text-green-400 transition-colors relative py-1 ${pathname === "/" ? "text-green-400" : ""}`}
-          >
-            Home
-            {pathname === "/" && <span className="absolute bottom-0 left-0 w-full h-0.5 bg-gradient-to-r from-green-600 to-green-400 rounded-full" />}
-          </Link>
-
-          <Link
-            href="/list-ai"
-            className={`hover:text-green-400 transition-colors relative py-1 ${pathname === "/list-ai" ? "text-green-400" : ""}`}
-          >
-            List AI
-            {pathname === "/list-ai" && <span className="absolute bottom-0 left-0 w-full h-0.5 bg-gradient-to-r from-green-600 to-green-400 rounded-full" />}
-          </Link>
-
-          <Link
-            href="/cart"
-            className={`hover:text-green-400 transition-colors relative flex items-center gap-2 py-1 ${pathname === "/cart" ? "text-green-400" : ""}`}
-          >
-            Cart
-            {mounted && cartItems?.length > 0 && (
-              <span className="bg-green-500 text-white text-[10px] h-5 w-5 flex items-center justify-center rounded-full shadow-lg shadow-green-500/50 animate-in fade-in zoom-in duration-300">
-                {cartItems.length}
-              </span>
-            )}
-            {pathname === "/cart" && <span className="absolute bottom-0 left-0 w-full h-0.5 bg-gradient-to-r from-green-600 to-green-400 rounded-full" />}
-          </Link>
-
-          <div className="flex items-center gap-4 border-l pl-6 border-white/10">
-            {user ? (
-              <div className="flex items-center gap-4">
-                <Link href="/wallet" className="flex items-center gap-2 bg-black hover:bg-white/5 px-3 py-1.5 rounded-xl border border-white/10 hover:border-green-500/50 transition-all group">
-                  <span className="text-white/70 group-hover:text-green-400 transition-colors">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"></path><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"></path><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"></path></svg>
-                  </span>
-                  <span className="text-[12px] font-black text-white/80 group-hover:text-green-400 transition-colors">
-                    Wallet
-                  </span>
-                </Link>
-                <Link href="/profile" className="flex items-center gap-2 group">
-                  <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-green-600 to-green-400 flex items-center justify-center text-white border border-white/10 text-[10px] font-black shadow-md overflow-hidden">
-                    {userAvatar ? (
-                      <img src={userAvatar} alt="Profile" className="w-full h-full object-cover" />
-                    ) : (
-                      user.name?.charAt(0).toUpperCase() || "U"
-                    )}
-                  </div>
-                  <span className="hidden md:inline text-white/80 group-hover:text-green-400 transition-colors">
-                    {user.name}
-                  </span>
-                </Link>
-                <button
-                  onClick={logout}
-                  className="text-[11px] uppercase tracking-wider text-white/60 hover:text-green-400 font-black transition-colors ml-2"
+            {/* Navigation Links */}
+            <div className="hidden lg:flex items-center gap-10 text-[11px] font-black uppercase tracking-[0.2em] text-white/40">
+              {[
+                { label: t('home'), path: "/", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg> },
+                { label: t('listAi'), path: "/list-ai", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="M12 5v14M5 12h14"/></svg> },
+                { label: t('cart'), path: "/cart", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>, count: cartItems?.length },
+                ...(user ? [{ label: t('chat'), path: "/messages", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg> }] : [])
+              ].map((item) => (
+                <Link 
+                  key={item.path} 
+                  href={item.path} 
+                  className={`group/link relative flex items-center gap-3 transition-all duration-300 hover:text-white ${pathname === item.path ? "text-green-400" : ""}`}
                 >
-                  Logout
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-6">
-                <Link href="/signin" className="text-white/70 hover:text-green-400 font-bold transition-colors">Sign In</Link>
-                <Link href="/signup" className="bg-gradient-to-r from-green-600 to-green-400 text-white px-6 py-2.5 rounded-xl font-bold hover:shadow-lg hover:shadow-green-500/25 transition-all duration-300 active:scale-95">
-                  Join Altar
+                  <span className="opacity-50 group-hover/link:opacity-100 group-hover/link:scale-110 transition-all">{item.icon}</span>
+                  {item.label}
+                  {item.count > 0 && (
+                    <span className="bg-green-500 text-black text-[8px] h-4 w-4 flex items-center justify-center rounded-full font-black shadow-[0_0_10px_rgba(34,197,94,0.5)]">
+                      {item.count}
+                    </span>
+                  )}
+                  <div className={`absolute -bottom-1 left-0 h-[1.5px] bg-green-500 transition-all duration-500 ${pathname === item.path ? "w-full" : "w-0 group-hover/link:w-full"}`}></div>
                 </Link>
-              </div>
-            )}
+              ))}
+            </div>
+
+            {/* Right Action Cluster */}
+            <div className="flex items-center gap-6">
+              <button 
+                onClick={() => setIsModalOpen(true)}
+                className="w-10 h-10 flex items-center justify-center bg-white/5 border border-white/10 rounded-xl hover:border-green-500/50 hover:bg-white/10 transition-all group/region"
+              >
+                <span className="text-lg filter grayscale group-hover/region:grayscale-0 transition-all duration-500">
+                  {settings.country.flag}
+                </span>
+              </button>
+
+              {user ? (
+                <div className="flex items-center gap-5">
+                  <Link href="/wallet" className="flex items-center gap-3 bg-white/5 px-5 py-2.5 rounded-2xl border border-white/5 hover:border-green-500/30 hover:bg-white/10 transition-all group/wallet">
+                    <span className="text-white/40 group-hover/wallet:text-green-400 transition-colors">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>
+                    </span>
+                    <span className="text-[10px] font-black uppercase tracking-widest text-white/60 group-hover/wallet:text-white transition-colors">
+                      {t('wallet')}
+                    </span>
+                  </Link>
+                  
+                  <Link href="/profile" className="relative group/avatar">
+                    <div className="absolute inset-0 bg-green-500/20 blur-md rounded-full opacity-0 group-hover/avatar:opacity-100 transition-opacity"></div>
+                    <div className="relative w-10 h-10 rounded-full bg-gradient-to-tr from-green-600 to-emerald-400 p-[1px] shadow-xl overflow-hidden border border-white/10">
+                      <div className="w-full h-full rounded-full bg-black flex items-center justify-center text-[11px] font-black overflow-hidden">
+                        {userAvatar ? <img src={userAvatar} alt="Profile" className="w-full h-full object-cover" /> : user.name?.charAt(0).toUpperCase()}
+                      </div>
+                    </div>
+                  </Link>
+
+                  <button onClick={logout} className="hidden md:block text-[9px] font-black uppercase tracking-[0.2em] text-white/20 hover:text-red-500 transition-colors">
+                    {t('logout')}
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-8">
+                  <Link href="/signin" className="text-[10px] font-black uppercase tracking-[0.2em] text-white/40 hover:text-white transition-colors">{t('signIn')}</Link>
+                  <Link href="/signup" className="bg-white text-black px-8 py-3 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] hover:bg-green-400 hover:shadow-[0_10px_30px_rgba(34,197,94,0.3)] transition-all active:scale-95">
+                    {t('joinAltar')}
+                  </Link>
+                </div>
+              )}
+            </div>
           </div>
         </div>
-      </div>
-    </nav>
+      </nav>
+
+      {/* Global Settings Modal */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/80 backdrop-blur-md" onClick={() => setIsModalOpen(false)}></div>
+          <div className="relative w-full max-w-[420px] bg-black/60 backdrop-blur-3xl p-8 border border-white/10 rounded-[40px] shadow-[0_0_50px_rgba(0,0,0,0.8)] animate-in fade-in zoom-in duration-300">
+            <div className="absolute top-0 right-0 w-32 h-32 bg-green-500/10 blur-[60px] pointer-events-none"></div>
+            <div className="relative">
+              <div className="flex justify-between items-center mb-8">
+                <div>
+                  <h2 className="text-2xl font-black text-white tracking-tight">Regional Node</h2>
+                  <p className="text-[10px] text-white/40 uppercase tracking-[0.3em] font-bold">Network Calibration</p>
+                </div>
+                <button onClick={() => setIsModalOpen(false)} className="w-10 h-10 flex items-center justify-center rounded-full bg-white/5 text-white/20 hover:text-red-400 hover:bg-red-500/10 transition-all border border-white/5">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+              </div>
+
+              <div className="space-y-6">
+                <div className="space-y-2 group">
+                  <label className="text-[9px] font-black uppercase tracking-widest text-white/40 ml-4 group-focus-within:text-green-400 transition-colors">{t('originLocation')}</label>
+                  <div className="relative">
+                    <select 
+                      value={settings.country.code}
+                      onChange={(e) => {
+                        const c = countries.find(x => x.code === e.target.value);
+                        updateSettings({ ...settings, country: c });
+                      }}
+                      className="w-full appearance-none bg-black/40 border border-white/10 rounded-2xl p-4 pl-12 text-white font-bold focus:outline-none focus:border-green-500/50 transition-all cursor-pointer"
+                    >
+                      {countries.map(c => <option key={c.code} value={c.code} className="bg-black text-white">{c.flag} {c.name}</option>)}
+                    </select>
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xl">{settings.country.flag}</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2 group">
+                    <label className="text-[9px] font-black uppercase tracking-widest text-white/40 ml-4 group-focus-within:text-green-400 transition-colors">{t('language')}</label>
+                    <select 
+                      value={settings.language.code}
+                      onChange={(e) => {
+                        const l = languages.find(x => x.code === e.target.value);
+                        updateSettings({ ...settings, language: l });
+                      }}
+                      className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-white font-bold focus:outline-none focus:border-green-500/50"
+                    >
+                      {languages.map(l => <option key={l.code} value={l.code} className="bg-black text-white">{l.name}</option>)}
+                    </select>
+                  </div>
+                  <div className="space-y-2 group">
+                    <label className="text-[9px] font-black uppercase tracking-widest text-white/40 ml-4 group-focus-within:text-green-400 transition-colors">{t('currency')}</label>
+                    <select 
+                      value={settings.currency.code}
+                      onChange={(e) => {
+                        const c = currencies.find(x => x.code === e.target.value);
+                        updateSettings({ ...settings, currency: c });
+                      }}
+                      className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-white font-bold focus:outline-none focus:border-green-500/50"
+                    >
+                      {currencies.map(c => <option key={c.code} value={c.code} className="bg-black text-white">{c.code}</option>)}
+                    </select>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => setIsModalOpen(false)}
+                  className="group relative w-full bg-gradient-to-r from-green-600 to-green-400 text-white p-5 rounded-2xl font-black uppercase tracking-[0.2em] text-xs transition-all shadow-[0_10px_30px_rgba(34,197,94,0.2)] hover:shadow-[0_15px_40px_rgba(34,197,94,0.3)] hover:-translate-y-1 active:scale-95 mt-4"
+                >
+                  {t('initializeChanges')}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
-

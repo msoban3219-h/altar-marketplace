@@ -64,7 +64,8 @@ export const AIProvider = ({ children }) => {
       history: model.history || [],
       healthScore: model.healthScore || 100,
       rating: model.rating || 5.0,
-      reviews: model.reviews || 0
+      reviews: model.reviews || 0,
+      reviewsList: []
     };
 
     setAIModels(prev => {
@@ -95,8 +96,27 @@ export const AIProvider = ({ children }) => {
       return updated;
     });
   };
+  
+  const resellAgent = (id, newPrice) => {
+    setAIModels(prev => {
+      const updated = prev.map(m => {
+        if (m.id === id) {
+          return { 
+            ...m, 
+            buyPrice: Number(newPrice),
+            status: null, // Clear 'Sold Out' or 'Rent Out'
+            isBought: false, // Reset so it can be 'bought' again by a new user
+            isRented: false
+          };
+        }
+        return m;
+      });
+      saveModels(updated);
+      return updated;
+    });
+  };
 
-  const finalizeTransfer = (agentId, newOwnerName, mode, price) => {
+  const finalizeTransfer = (agentId, newOwnerName, mode, price, rentDays = 1) => {
     const modelToUpdate = aiModels.find(m => m.id === agentId);
     if (!modelToUpdate) return false;
 
@@ -108,10 +128,10 @@ export const AIProvider = ({ children }) => {
       if (isSecondarySale) {
         const royalty = price * 0.05;
         const sellerRevenue = price * 0.95;
-        processSystemPayment(modelToUpdate.creator, royalty);
-        processSystemPayment(currentOwner, sellerRevenue);
+        processSystemPayment(modelToUpdate.creator, royalty, `Creator Royalty: ${modelToUpdate.name}`);
+        processSystemPayment(currentOwner, sellerRevenue, `Secondary Sale: ${modelToUpdate.name}`);
       } else {
-        processSystemPayment(modelToUpdate.creator, price);
+        processSystemPayment(modelToUpdate.creator, price, `Primary Sale: ${modelToUpdate.name}`);
       }
     }
 
@@ -127,11 +147,22 @@ export const AIProvider = ({ children }) => {
             date: new Date().toISOString().split('T')[0]
           };
 
+          const isRent = mode === 'rent';
+          let rentedUntil = m.rentedUntil;
+          if (isRent) {
+            const endDate = new Date();
+            endDate.setDate(endDate.getDate() + Number(rentDays));
+            rentedUntil = endDate.toISOString();
+          }
+
           return {
             ...m,
             owner: mode === 'buy' ? newOwnerName : m.owner, // Only 'buy' changes permanent owner
             isBought: mode === 'buy' ? true : m.isBought,
-            isRented: (mode === 'rent' || mode === 'subscription') ? true : m.isRented,
+            isRented: mode === 'rent' ? true : m.isRented,
+            isSubscribed: mode === 'subscription' ? true : m.isSubscribed,
+            rentedUntil: isRent ? rentedUntil : m.rentedUntil,
+            status: mode === 'buy' ? 'Sold Out' : mode === 'rent' ? 'Rent Out' : m.status,
             history: [...(m.history || []), newHistoryItem],
             healthScore: Math.min((m.healthScore || 100) + 1, 100)
           };
@@ -145,14 +176,53 @@ export const AIProvider = ({ children }) => {
     return true;
   };
 
+  const addReview = (agentId, review) => {
+    setAIModels(prev => {
+      const updated = prev.map(m => {
+        if (m.id === agentId) {
+          const newList = [...(m.reviewsList || []), { ...review, id: Date.now().toString(), date: new Date().toLocaleDateString() }];
+          const avgRating = newList.reduce((acc, r) => acc + Number(r.rating), 0) / newList.length;
+          return { 
+            ...m, 
+            reviewsList: newList, 
+            reviews: newList.length,
+            rating: avgRating.toFixed(1)
+          };
+        }
+        return m;
+      });
+      saveModels(updated);
+      return updated;
+    });
+  };
+
+  const addReviewReply = (agentId, reviewId, reply) => {
+    setAIModels(prev => {
+      const updated = prev.map(m => {
+        if (m.id === agentId) {
+          const newList = m.reviewsList.map(r => 
+            r.id === reviewId ? { ...r, reply, replyDate: new Date().toLocaleDateString() } : r
+          );
+          return { ...m, reviewsList: newList };
+        }
+        return m;
+      });
+      saveModels(updated);
+      return updated;
+    });
+  };
+
   return (
     <AIContext.Provider value={{ 
       aiModels, 
       addModel, 
       removeModel, 
       updateAgentPrice, 
+      resellAgent,
       finalizeTransfer, 
-      executeSmartContract: finalizeTransfer, 
+      executeSmartContract: finalizeTransfer,
+      addReview,
+      addReviewReply,
       user 
     }}>
       {children}

@@ -33,7 +33,7 @@ export const MessageProvider = ({ children }) => {
   }, [messages, isLoaded]);
 
   // Send a direct message
-  const sendMessage = (toUsername, text) => {
+  const sendMessage = (toUsername, text, type = 'text', fileData = null) => {
     if (!user) return false;
 
     const newMessage = {
@@ -41,6 +41,9 @@ export const MessageProvider = ({ children }) => {
       from: user.name,
       to: toUsername,
       text,
+      type, // 'text', 'file', or 'voice'
+      fileData, // base64 data for files/audio
+      status: 'sent',
       timestamp: new Date().toISOString(),
     };
 
@@ -57,8 +60,35 @@ export const MessageProvider = ({ children }) => {
     ).sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
   };
 
+  // Mark messages from a specific user as seen
+  const markAsSeen = (fromUsername) => {
+    if (!user) return;
+    setMessages((prev) => 
+      prev.map(m => 
+        (m.from === fromUsername && m.to === user.name && m.status !== 'seen') 
+          ? { ...m, status: 'seen' } 
+          : m
+      )
+    );
+  };
+
+  // Delete a message (Unsend)
+  const deleteMessage = (id) => {
+    setMessages((prev) => prev.filter(m => m.id !== id));
+  };
+
+  // Delete an entire conversation
+  const deleteConversation = (otherUsername) => {
+    if (!user) return;
+    setMessages((prev) => 
+      prev.filter(m => 
+        !( (m.from === user.name && m.to === otherUsername) || (m.from === otherUsername && m.to === user.name) )
+      )
+    );
+  };
+
   return (
-    <MessageContext.Provider value={{ messages, sendMessage, getConversation }}>
+    <MessageContext.Provider value={{ messages, sendMessage, getConversation, deleteMessage, markAsSeen, deleteConversation }}>
       {children}
     </MessageContext.Provider>
   );

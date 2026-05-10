@@ -5,16 +5,17 @@ import { useCart } from "../../contexts/CartContext";
 import { useAuth } from "../../contexts/AuthContext";
 import { useAI } from "../../contexts/AIContext";
 import { useEscrow } from "../../contexts/EscrowContext";
+import { useRegion } from "../../contexts/RegionContext";
 
 export default function Cart() {
-  const { cartItems, removeFromCart, clearCart, togglePurchaseMode, updateRentDays } = useCart();
+  const { cartItems, removeFromCart, clearCart, togglePurchaseMode, updateRentDays, applyDiscount } = useCart();
   const { user, deductFunds } = useAuth();
   const { executeSmartContract } = useAI();
   const { initiateEscrow } = useEscrow();
+  const { formatPrice, t } = useRegion();
   const [showPayment, setShowPayment] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState("card");
   const [discountCode, setDiscountCode] = useState("");
-  const [appliedDiscount, setAppliedDiscount] = useState(0);
   const [mounted, setMounted] = useState(false);
 
   // Smart Contract Visualizer state
@@ -35,29 +36,40 @@ export default function Cart() {
       return { subtotal: 0, discountAmount: 0, serviceFee: 0, finalTotal: 0 };
     }
 
-    const subtotal = cartItems.reduce((acc, item) => {
-      const basePrice = Number(item.model?.buyPrice || item.price) || 0;
+    let subtotal = 0;
+    let totalDiscount = 0;
+
+    cartItems.forEach((item) => {
+      const price = Number(item.price) || 0;
       const rentDays = item.rentDays || 1;
-      // Rental rate: 5% of base price per day
-      const price = item.purchaseMode === "rent" ? basePrice * 0.05 * rentDays :
-        item.purchaseMode === "subscription" ? basePrice * 0.5 :
-          basePrice;
-      return acc + price;
-    }, 0);
+      const basePrice = item.purchaseMode === "rent" ? price * rentDays : price;
+      
+      subtotal += basePrice;
+      if (item.discountApplied) {
+        totalDiscount += (basePrice * (item.discountApplied / 100));
+      }
+    });
 
-    const discountAmount = subtotal * appliedDiscount;
     const serviceFee = subtotal > 0 ? 2.50 : 0;
-    const finalTotal = Math.max(0, subtotal - discountAmount + serviceFee);
+    const finalTotal = Math.max(0, subtotal - totalDiscount + serviceFee);
 
-    return { subtotal, discountAmount, serviceFee, finalTotal };
-  }, [cartItems, appliedDiscount]);
+    return { subtotal, discountAmount: totalDiscount, serviceFee, finalTotal };
+  }, [cartItems]);
 
   const handleApplyDiscount = () => {
-    if (discountCode.toUpperCase() === "ALTAR20") {
-      setAppliedDiscount(0.2);
-      alert("Success! 20% Discount applied.");
+    if (!discountCode) return;
+    
+    let found = false;
+    cartItems.forEach(item => {
+      if (applyDiscount(item.id || item.model?.id, discountCode)) {
+        found = true;
+      }
+    });
+
+    if (found) {
+      alert("Discount code applied successfully!");
     } else {
-      alert("Invalid code. Use ALTAR20");
+      alert("Invalid code for these items.");
     }
   };
 
@@ -65,16 +77,31 @@ export default function Cart() {
 
   return (
     <div className="min-h-screen bg-black pb-20 font-sans text-white">
-      <div className="max-w-6xl mx-auto px-6 pt-12">
+      <div className="max-w-6xl mx-auto px-6 pt-32">
         <h1 className="text-4xl md:text-5xl font-black mb-12 tracking-tight">
-          Checkout <span className="text-transparent bg-clip-text bg-gradient-to-r from-green-500 to-green-400">Cart</span>
+          {t('checkout')} <span className="text-transparent bg-clip-text bg-gradient-to-r from-green-500 to-green-400">{t('cart')}</span>
         </h1>
 
-        {cartItems.length === 0 ? (
+        {!user ? (
+          <div className="bg-black rounded-[40px] border border-white/10 p-20 text-center shadow-[0_20px_50px_rgba(0,0,0,0.5)] relative overflow-hidden group">
+            <div className="absolute inset-0 bg-gradient-to-br from-green-500/5 to-transparent opacity-50"></div>
+            <div className="relative z-10">
+              <div className="w-20 h-20 bg-green-500/10 rounded-full flex items-center justify-center mx-auto mb-8 border border-green-500/20 group-hover:scale-110 transition-transform duration-500">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              </div>
+              <h2 className="text-3xl font-black mb-4 tracking-tight">Access <span className="text-green-500">Restricted</span></h2>
+              <p className="text-white/40 text-sm font-bold uppercase tracking-[0.3em] mb-10 max-w-sm mx-auto">Please establish a digital presence to manage your AI fleet.</p>
+              <div className="flex flex-col md:flex-row gap-4 justify-center">
+                <Link href="/signin" className="bg-white text-black px-12 py-5 rounded-2xl font-black uppercase tracking-widest text-[10px] hover:bg-green-400 transition-all">Sign In</Link>
+                <Link href="/signup" className="bg-black border border-white/10 text-white/60 px-12 py-5 rounded-2xl font-black uppercase tracking-widest text-[10px] hover:border-white/40 hover:text-white transition-all">Create Account</Link>
+              </div>
+            </div>
+          </div>
+        ) : cartItems.length === 0 ? (
           <div className="bg-black rounded-[40px] border border-white/10 p-20 text-center shadow-lg">
-            <h2 className="text-2xl font-black mb-4">Your cart is empty</h2>
+            <h2 className="text-2xl font-black mb-4">{t('cartEmpty')}</h2>
             <Link href="/" className="inline-block bg-gradient-to-r from-green-600 to-green-400 text-white px-10 py-4 rounded-2xl font-black hover:shadow-lg hover:shadow-green-500/25 transition-all">
-              Explore Models
+              {t('exploreModels')}
             </Link>
           </div>
         ) : (
@@ -86,9 +113,9 @@ export default function Cart() {
                 const itemId = item.id || item.model?.id;
                 const isRenting = item.purchaseMode === "rent";
                 const isSubscribed = item.purchaseMode === "subscription";
-                const base = Number(item.model?.buyPrice || item.price) || 0;
+                const base = Number(item.price) || 0;
                 const rentDays = item.rentDays || 1;
-                const displayPrice = isRenting ? base * 0.05 * rentDays : isSubscribed ? base * 0.5 : base;
+                const displayPrice = isRenting ? base * rentDays : base;
 
                 return (
                   <div key={itemId} className="bg-black rounded-3xl border border-white/5 p-6 flex gap-6 shadow-[0_8px_30px_rgb(0,0,0,0.4)] hover:border-green-500/30 transition-all duration-300 relative group">
@@ -98,7 +125,7 @@ export default function Cart() {
                       onClick={() => removeFromCart(itemId)}
                       className="absolute top-6 right-6 w-10 h-10 flex items-center justify-center rounded-full bg-black text-white/60 hover:bg-green-500/10 hover:text-green-400 transition-all z-50 cursor-pointer border border-white/5"
                     >
-                      <span className="text-lg font-bold">✕</span>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                     </button>
 
                     {/* Product Image */}
@@ -120,7 +147,7 @@ export default function Cart() {
                         </div>
                         <div className="text-right">
                           <p className="font-black text-2xl tracking-tighter text-white">
-                            ${displayPrice.toFixed(2)}
+                            {formatPrice(displayPrice)}
                           </p>
                           {isRenting && (
                             <span className="text-[10px] font-black text-green-400 uppercase tracking-widest bg-green-500/10 border border-green-500/20 px-2 py-0.5 rounded mt-1 inline-block">Rental</span>
@@ -128,48 +155,69 @@ export default function Cart() {
                           {isSubscribed && (
                             <span className="text-[10px] font-black text-green-400 uppercase tracking-widest bg-green-500/10 border border-green-500/20 px-2 py-0.5 rounded mt-1 inline-block">Subscription</span>
                           )}
+                          {item.discountApplied > 0 && (
+                            <div className="mt-1">
+                              <span className="text-[10px] font-black text-white bg-green-600 px-2 py-0.5 rounded animate-pulse">-{item.discountApplied}% OFF</span>
+                            </div>
+                          )}
                         </div>
                       </div>
 
                       {/* Functional Toggle Buttons */}
                       <div className="flex gap-2 mt-4 bg-black p-1 rounded-xl w-fit border border-white/5">
-                        <button
-                          onClick={() => togglePurchaseMode(itemId, 'buy')}
-                          className={`px-3 py-2 rounded-lg text-[10px] font-black uppercase transition-all ${!isRenting && !isSubscribed ? 'bg-black shadow-sm text-green-400 border border-white/10' : 'text-white/60 hover:text-white'
-                            }`}
-                        >
-                          Full Buy
-                        </button>
-                        <button
-                          onClick={() => togglePurchaseMode(itemId, 'subscription')}
-                          className={`px-3 py-2 rounded-lg text-[10px] font-black uppercase transition-all ${isSubscribed ? 'bg-black shadow-sm text-green-400 border border-white/10' : 'text-white/60 hover:text-white'
-                            }`}
-                        >
-                          Subscription (50%)
-                        </button>
-                        <button
-                          onClick={() => togglePurchaseMode(itemId, 'rent')}
-                          className={`px-3 py-2 rounded-lg text-[10px] font-black uppercase transition-all ${isRenting ? 'bg-black shadow-sm text-green-400 border border-white/10' : 'text-white/60 hover:text-white'
-                            }`}
-                        >
-                          Rent Access
-                        </button>
+                        {(!item.model?.modes || item.model?.modes.buy) && (
+                          <button
+                            onClick={() => togglePurchaseMode(itemId, 'buy')}
+                            className={`px-3 py-2 rounded-lg text-[10px] font-black uppercase transition-all ${!isRenting && !isSubscribed ? 'bg-black shadow-sm text-green-400 border border-white/10' : 'text-white/60 hover:text-white'
+                              }`}
+                          >
+                            Full Buy
+                          </button>
+                        )}
+                        {(!item.model?.modes || item.model?.modes.subscription) && (
+                          <button
+                            onClick={() => togglePurchaseMode(itemId, 'subscription')}
+                            className={`px-3 py-2 rounded-lg text-[10px] font-black uppercase transition-all ${isSubscribed ? 'bg-black shadow-sm text-green-400 border border-white/10' : 'text-white/60 hover:text-white'
+                              }`}
+                          >
+                            Subscription
+                          </button>
+                        )}
+                        {(!item.model?.modes || item.model?.modes.rent) && (
+                          <button
+                            onClick={() => togglePurchaseMode(itemId, 'rent')}
+                            className={`px-3 py-2 rounded-lg text-[10px] font-black uppercase transition-all ${isRenting ? 'bg-black shadow-sm text-green-400 border border-white/10' : 'text-white/60 hover:text-white'
+                              }`}
+                          >
+                            Rent Access
+                          </button>
+                        )}
                       </div>
 
                       {/* Rent Days Selector */}
                       {isRenting && (
-                        <div className="mt-4 flex items-center gap-3">
-                          <label className="text-xs font-bold text-white/60 uppercase tracking-widest">Rent Duration:</label>
-                          <select
-                            className="bg-black border border-white/10 rounded-lg px-3 py-1.5 text-sm font-bold text-white outline-none cursor-pointer hover:border-green-500 transition-colors"
-                            value={item.rentDays || 1}
-                            onChange={(e) => updateRentDays(itemId, e.target.value)}
-                          >
-                            <option value="1">1 Day (5%)</option>
-                            <option value="3">3 Days (15%)</option>
-                            <option value="7">7 Days (35%)</option>
-                            <option value="14">14 Days (70%)</option>
-                          </select>
+                        <div className="mt-4 flex items-center gap-4">
+                          <label className="text-[10px] font-black text-white/40 uppercase tracking-[0.2em]">Rent Duration:</label>
+                          <div className="flex items-center gap-2">
+                            <input 
+                              type="number"
+                              min="1"
+                              max="365"
+                              className="bg-black border border-white/10 rounded-xl w-20 px-3 py-2 text-sm font-black text-green-400 outline-none focus:border-green-500 transition-all text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                              value={item.rentDays}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                if (val === "") {
+                                  updateRentDays(itemId, "");
+                                } else {
+                                  // Parse as int to strip leading zeros, then update
+                                  updateRentDays(itemId, parseInt(val, 10));
+                                }
+                              }}
+                              placeholder="0"
+                            />
+                            <span className="text-[10px] font-black text-white/40 uppercase tracking-widest bg-white/5 px-3 py-2 rounded-xl border border-white/5">Days</span>
+                          </div>
                         </div>
                       )}
                     </div>
@@ -180,7 +228,7 @@ export default function Cart() {
 
             {/* Right Side: Summary Sidebar */}
             <div className="bg-black rounded-3xl border border-white/5 p-8 shadow-[0_8px_30px_rgb(0,0,0,0.4)] sticky top-28">
-              <h2 className="text-2xl font-bold mb-8 text-white">Order Summary</h2>
+              <h2 className="text-2xl font-bold mb-8 text-white">{t('orderSummary')}</h2>
 
               <div className="mb-8">
                 <div className="flex gap-2">
@@ -196,22 +244,22 @@ export default function Cart() {
 
               <div className="space-y-4 border-t border-white/10 pt-6">
                 <div className="flex justify-between text-sm font-bold text-white/60 uppercase tracking-widest">
-                  <span>Subtotal</span>
-                  <span className="text-white/80">${totals.subtotal.toFixed(2)}</span>
+                  <span>{t('subtotal')}</span>
+                  <span className="text-white/80">{formatPrice(totals.subtotal)}</span>
                 </div>
-                {appliedDiscount > 0 && (
+                {totals.discountAmount > 0 && (
                   <div className="flex justify-between text-sm font-bold text-green-400 uppercase tracking-widest">
-                    <span>Discount (20%)</span>
-                    <span>-${totals.discountAmount.toFixed(2)}</span>
+                    <span>{t('appliedDiscounts')}</span>
+                    <span>-{formatPrice(totals.discountAmount)}</span>
                   </div>
                 )}
                 <div className="flex justify-between text-sm font-bold text-white/60 uppercase tracking-widest">
-                  <span>Service Fee</span>
-                  <span className="text-white/80">${totals.serviceFee.toFixed(2)}</span>
+                  <span>{t('serviceFee')}</span>
+                  <span className="text-white/80">{formatPrice(totals.serviceFee)}</span>
                 </div>
                 <div className="flex justify-between items-end pt-4 border-t border-white/10">
-                  <span className="font-black uppercase tracking-[0.2em] text-[10px] text-white/70">Total Payable</span>
-                  <span className="font-black text-4xl text-transparent bg-clip-text bg-gradient-to-r from-green-500 to-green-400 tracking-tighter">${totals.finalTotal.toFixed(2)}</span>
+                  <span className="font-black uppercase tracking-[0.2em] text-[10px] text-white/70">{t('totalPayable')}</span>
+                  <span className="font-black text-4xl text-transparent bg-clip-text bg-gradient-to-r from-green-500 to-green-400 tracking-tighter">{formatPrice(totals.finalTotal)}</span>
                 </div>
               </div>
 
@@ -219,7 +267,7 @@ export default function Cart() {
                 onClick={() => setShowPayment(true)}
                 className="w-full bg-gradient-to-r from-green-600 to-green-400 hover:shadow-lg hover:shadow-green-500/25 text-white py-4 rounded-2xl font-bold text-lg mt-8 transition-all duration-300 hover:-translate-y-1 active:scale-95"
               >
-                Proceed to Checkout
+                {t('proceedToCheckout')}
               </button>
             </div>
           </div>
@@ -232,7 +280,7 @@ export default function Cart() {
           <div className="bg-black border border-white/10 rounded-[48px] w-full max-w-lg p-10 relative shadow-[0_20px_60px_rgba(0,0,0,0.8)]">
             <button onClick={() => setShowPayment(false)} className="absolute top-8 right-8 text-white/60 hover:text-green-400 font-black text-2xl">✕</button>
 
-            <h2 className="text-3xl font-black mb-2 tracking-tight text-white">Payment Method</h2>
+            <h2 className="text-3xl font-black mb-2 tracking-tight text-white">{t('paymentMethod')}</h2>
             <p className="text-green-400 text-sm font-medium mb-8">Secure multi-channel gateway.</p>
 
             <div className="grid grid-cols-2 gap-4 mb-8">
@@ -299,14 +347,12 @@ export default function Cart() {
                       const itemId = item.id || item.model?.id;
                       const basePrice = Number(item.model?.buyPrice || item.price) || 0;
                       const rentDays = item.rentDays || 1;
-                      const price = item.purchaseMode === "rent" ? basePrice * 0.05 * rentDays :
-                        item.purchaseMode === "subscription" ? basePrice * 0.5 :
-                          basePrice;
+                      const price = item.purchaseMode === "rent" ? Number(item.price) * rentDays : Number(item.price);
 
                       const seller = item.model?.creator || item.creator || "Unknown";
                       const agentName = item.model?.name || item.name || "Unknown Agent";
 
-                      initiateEscrow(user.name, seller, itemId, price, item.purchaseMode || "buy", agentName);
+                      initiateEscrow(user.name, seller, itemId, price, item.purchaseMode || "buy", agentName, rentDays);
                     });
                   } else {
                     alert("Wallet deduction failed during contract execution.");
@@ -318,14 +364,12 @@ export default function Cart() {
                     const itemId = item.id || item.model?.id;
                     const basePrice = Number(item.model?.buyPrice || item.price) || 0;
                     const rentDays = item.rentDays || 1;
-                    const price = item.purchaseMode === "rent" ? basePrice * 0.05 * rentDays :
-                      item.purchaseMode === "subscription" ? basePrice * 0.5 :
-                        basePrice;
+                    const price = item.purchaseMode === "rent" ? Number(item.price) * rentDays : Number(item.price);
 
                     const seller = item.model?.creator || item.creator || "Unknown";
                     const agentName = item.model?.name || item.name || "Unknown Agent";
 
-                    initiateEscrow(user?.name || "Anonymous", seller, itemId, price, item.purchaseMode || "buy", agentName);
+                    initiateEscrow(user?.name || "Anonymous", seller, itemId, price, item.purchaseMode || "buy", agentName, rentDays);
                   });
                 }
 
@@ -349,8 +393,8 @@ export default function Cart() {
             }}>
               {paymentMethod === 'wallet' && (
                 <div className="bg-black p-6 rounded-2xl border border-white/5 flex justify-between items-center">
-                  <span className="text-xs font-black uppercase tracking-widest text-white/60">Current Balance</span>
-                  <span className="text-xl font-black text-white">${user ? (user.walletBalance || 0).toFixed(2) : '0.00'}</span>
+                  <span className="text-xs font-black uppercase tracking-widest text-white/60">{t('walletBalance')}</span>
+                  <span className="text-xl font-black text-white">{formatPrice(user ? (user.walletBalance || 0) : 0)}</span>
                 </div>
               )}
               {paymentMethod === 'card' && (
@@ -363,7 +407,7 @@ export default function Cart() {
                 </div>
               )}
               <button type="submit" className="w-full bg-gradient-to-r from-green-600 to-green-400 text-white py-5 rounded-[22px] font-black text-lg mt-6 shadow-xl shadow-green-500/20 active:scale-95 transition-all">
-                Authorize ${totals.finalTotal.toFixed(2)}
+                {t('authorize')} {formatPrice(totals.finalTotal)}
               </button>
             </form>
           </div>
@@ -378,7 +422,9 @@ export default function Cart() {
 
           <div className="w-full max-w-md bg-black p-8 rounded-3xl border border-white/10 shadow-[0_20px_60px_rgba(0,0,0,0.8)] space-y-6">
             <div className={`flex items-center gap-4 transition-opacity duration-500 ${contractStage >= 1 ? 'opacity-100' : 'opacity-20'}`}>
-              <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold ${contractStage > 1 ? 'bg-green-400 text-black' : 'bg-white/10 text-white'}`}>✓</span>
+              <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold ${contractStage > 1 ? 'bg-green-400 text-black' : 'bg-white/10 text-white'}`}>
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+              </span>
               <span className="text-sm font-bold text-white/80 uppercase tracking-widest">Verifying Identity Nodes</span>
             </div>
             <div className={`flex items-center gap-4 transition-opacity duration-500 ${contractStage >= 2 ? 'opacity-100' : 'opacity-20'}`}>
@@ -399,63 +445,73 @@ export default function Cart() {
 
       {/* Receipt Modal */}
       {receiptData && (
-        <div className="fixed inset-0 bg-black/90 backdrop-blur-xl z-[300] flex items-center justify-center p-6">
-          <div className="bg-black border border-white/10 rounded-3xl w-full max-w-sm p-8 relative shadow-[0_0_50px_rgba(34,197,94,0.15)] overflow-hidden font-mono text-white/80">
-            {/* Holographic background effect */}
-            <div className="absolute inset-0 bg-gradient-to-br from-green-500/5 to-transparent pointer-events-none"></div>
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-[300] flex items-center justify-center p-6">
+          <div id="receipt-modal" className="bg-black border border-green-500/30 rounded-[32px] w-full max-w-[280px] p-6 relative shadow-[0_0_50px_rgba(0,0,0,1)] overflow-hidden font-mono text-white/80 animate-receipt-unfold flex flex-col items-center">
             
-            <div className="text-center mb-6 pb-6 border-b border-white/10 border-dashed relative z-10">
-              <div className="w-12 h-12 bg-green-500/10 text-green-400 rounded-full flex items-center justify-center text-2xl mx-auto mb-3 shadow-[0_0_15px_rgba(34,197,94,0.3)]">
-                ✓
-              </div>
-              <h2 className="text-xl font-bold text-white tracking-widest uppercase">Escrow Receipt</h2>
-              <p className="text-xs text-green-400 mt-1">Altar Secure Network</p>
+            {/* Animated Scanline Effect */}
+            <div className="absolute inset-0 pointer-events-none overflow-hidden opacity-20">
+              <div className="w-full h-[2px] bg-green-400 animate-scanline shadow-[0_0_15px_rgba(34,197,94,1)]"></div>
             </div>
 
-            <div className="space-y-4 text-sm relative z-10">
-              <div className="flex justify-between">
-                <span className="text-white/50">Receipt ID:</span>
+            {/* Holographic background effect */}
+            <div className="absolute inset-0 bg-gradient-to-br from-green-500/10 via-transparent to-green-500/5 pointer-events-none"></div>
+            
+            <div className="text-center mb-4 pb-4 border-b border-white/10 border-dashed relative z-10 w-full">
+              <div className="w-10 h-10 bg-green-500/20 text-green-400 rounded-xl flex items-center justify-center mx-auto mb-2 shadow-[0_0_20px_rgba(34,197,94,0.4)] rotate-3">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+              </div>
+              <h2 className="text-lg font-black text-white tracking-[0.2em] uppercase italic">Confirmed</h2>
+              <p className="text-[8px] text-green-400 mt-1 font-black tracking-widest uppercase">Altar Network</p>
+            </div>
+
+            <div className="space-y-3 text-[9px] relative z-10 uppercase tracking-wider w-full">
+              <div className="flex justify-between items-center p-1">
+                <span className="text-white/40">ID:</span>
                 <span className="font-bold text-white">{receiptData.id}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-white/50">Date:</span>
+              <div className="flex justify-between items-center p-1">
+                <span className="text-white/40">TIME:</span>
                 <span className="font-bold text-white">{receiptData.date}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-white/50">Type:</span>
-                <span className="font-bold text-white text-right w-1/2">{receiptData.type}</span>
+              <div className="flex justify-between items-start p-1">
+                <span className="text-white/40">TYPE:</span>
+                <span className="font-bold text-white text-right w-1/2 break-words truncate">{receiptData.type}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-white/50">Items:</span>
-                <span className="font-bold text-white text-right w-1/2 truncate">{receiptData.items}</span>
+              <div className="flex justify-between items-center p-1">
+                <span className="text-white/40">ENTITY:</span>
+                <span className="font-bold text-green-400 text-right w-1/2 truncate italic">{receiptData.items}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-white/50">Method:</span>
+              <div className="flex justify-between items-center p-1">
+                <span className="text-white/40">NET:</span>
                 <span className="font-bold text-white">{receiptData.method}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-white/50">Status:</span>
-                <span className="font-bold text-green-400">{receiptData.status}</span>
+              <div className="flex justify-between items-center p-2 mt-2 rounded-xl bg-green-500/10 border border-green-500/20">
+                <span className="text-[8px] text-green-400 font-black">STATUS:</span>
+                <span className="font-black text-green-400 animate-pulse">{receiptData.status}</span>
               </div>
             </div>
 
-            <div className="mt-6 pt-6 border-t border-white/10 border-dashed flex justify-between items-end relative z-10">
-              <span className="text-sm text-white/50 uppercase tracking-wider">Amount Locked</span>
-              <span className="text-2xl font-black text-green-400">${receiptData.amount.toFixed(2)}</span>
+            <div className="mt-4 pt-4 border-t border-white/10 border-dashed flex flex-col items-center relative z-10 w-full text-center">
+              <span className="text-[9px] text-white/30 uppercase tracking-[0.3em] mb-1">Value</span>
+              <span className="text-3xl font-black text-white">
+                {formatPrice(receiptData.amount)}
+              </span>
             </div>
 
-            <div className="mt-4 text-center">
-              <p className="text-[9px] text-white/40 uppercase tracking-widest leading-relaxed">
-                Funds are locked in a secure smart contract. Please confirm delivery in your profile to release to seller.
-              </p>
+            <div className="flex flex-col gap-2 w-full mt-6 relative z-10">
+              <button 
+                onClick={() => window.print()}
+                className="w-full bg-white/5 border border-white/10 hover:bg-white/10 text-white/60 py-2 rounded-xl font-bold text-[8px] uppercase tracking-widest transition-all"
+              >
+                Take Screenshot / PDF
+              </button>
+              <button 
+                onClick={() => setReceiptData(null)}
+                className="w-full bg-green-500/20 border border-green-500/40 hover:bg-green-500/30 text-green-400 py-3 rounded-2xl font-black text-[10px] uppercase tracking-[0.4em] transition-all hover:shadow-[0_0_20px_rgba(34,197,94,0.2)] active:scale-95"
+              >
+                PROCEED
+              </button>
             </div>
-
-            <button 
-              onClick={() => setReceiptData(null)}
-              className="w-full mt-6 bg-white/5 border border-white/10 hover:bg-white/10 text-white py-3 rounded-xl font-bold text-xs uppercase tracking-widest transition-all relative z-10"
-            >
-              Close Receipt
-            </button>
           </div>
         </div>
       )}

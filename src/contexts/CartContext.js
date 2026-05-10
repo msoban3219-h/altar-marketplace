@@ -42,7 +42,7 @@ export const CartProvider = ({ children }) => {
           name: item.name || item.model?.name || "Unnamed AI",
           category: item.category || item.model?.category || "General",
           price: Number(item.price || item.model?.buyPrice || 0),
-          rentDays: item.rentDays || 1
+          rentDays: ""
         };
 
         return [...prevItems, safeItem];
@@ -63,7 +63,20 @@ export const CartProvider = ({ children }) => {
     setCartItems((prevItems) =>
       prevItems.map((item) => {
         const itemId = String(item.id || item.model?.id);
-        return itemId === stringId ? { ...item, purchaseMode: mode } : item;
+        if (itemId === stringId) {
+          let newPrice = item.model?.buyPrice || 0;
+          if (item.model?.prices) {
+            if (mode === 'buy') newPrice = item.model.prices.buy;
+            else if (mode === 'subscription') newPrice = item.model.prices.subscription;
+            else if (mode === 'rent') newPrice = item.model.prices.rent;
+          } else {
+            // Fallback for legacy models
+            if (mode === 'subscription') newPrice = newPrice * 0.5;
+            else if (mode === 'rent') newPrice = newPrice * 0.2;
+          }
+          return { ...item, purchaseMode: mode, price: Number(newPrice) };
+        }
+        return item;
       })
     );
   };
@@ -73,9 +86,27 @@ export const CartProvider = ({ children }) => {
     setCartItems((prevItems) =>
       prevItems.map((item) => {
         const itemId = String(item.id || item.model?.id);
-        return itemId === stringId ? { ...item, rentDays: Number(days) } : item;
+        // Keep as string if it's empty to allow empty input field
+        const processedDays = days === "" ? "" : Number(days);
+        return itemId === stringId ? { ...item, rentDays: processedDays } : item;
       })
     );
+  };
+
+  const applyDiscount = (id, code) => {
+    const stringId = String(id);
+    let success = false;
+    setCartItems((prevItems) =>
+      prevItems.map((item) => {
+        const itemId = String(item.id || item.model?.id);
+        if (itemId === stringId && item.model?.discountCode === code.toUpperCase()) {
+          success = true;
+          return { ...item, discountApplied: item.model.discountPercent };
+        }
+        return item;
+      })
+    );
+    return success;
   };
 
   const clearCart = () => setCartItems([]);
@@ -87,6 +118,7 @@ export const CartProvider = ({ children }) => {
       removeFromCart, 
       togglePurchaseMode, 
       updateRentDays,
+      applyDiscount,
       clearCart 
     }}>
       {children}
