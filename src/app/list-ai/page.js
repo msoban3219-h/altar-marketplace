@@ -2,9 +2,11 @@
 import { useState } from "react";
 import { useAI } from "../../contexts/AIContext"; // AIContext already has 'user' and 'addModel'
 import { useRouter } from "next/navigation";
+import { useModal } from "../../contexts/ModalContext";
 
 export default function ListAI() {
   const { addModel, user } = useAI(); // Extract 'user' from context
+  const { showAlert } = useModal();
   const router = useRouter();
 
   const [formData, setFormData] = useState({
@@ -49,17 +51,17 @@ export default function ListAI() {
     const { name, prices, modes } = formData;
     
     if (!name || !file) {
-      return alert("Please provide a Model Name and upload your Model File.");
+      return showAlert("Incomplete Data", "Please provide a Model Name and upload your Model File.");
     }
 
     if (!modes.buy && !modes.subscription && !modes.rent) {
-      return alert("Protocol Error: You must enable at least one Licensing Mode (Ownership, Subscription, or Rent).");
+      return showAlert("Protocol Error", "You must enable at least one Licensing Mode (Ownership, Subscription, or Rent).");
     }
 
     // Dynamic Price Validation: Only check prices for enabled modes
-    if (modes.buy && !prices.buy) return alert("Please specify the Full Ownership price.");
-    if (modes.subscription && !prices.subscription) return alert("Please specify the Monthly Subscription price.");
-    if (modes.rent && !prices.rent) return alert("Please specify the Daily Rent price.");
+    if (modes.buy && !prices.buy) return showAlert("Input Error", "Please specify the Full Ownership price.");
+    if (modes.subscription && !prices.subscription) return showAlert("Input Error", "Please specify the Monthly Subscription price.");
+    if (modes.rent && !prices.rent) return showAlert("Input Error", "Please specify the Daily Rent price.");
 
     // UPDATED LOGIC: 
     // We explicitly use the logged-in user's name as the creator
@@ -88,7 +90,7 @@ export default function ListAI() {
     };
 
     addModel(newModel);
-    alert("AI Model Listed Successfully! It will now appear in 'My Listings'.");
+    showAlert("Listing Success", "AI Model Listed Successfully! It will now appear in 'My Listings'.");
     router.push("/"); // Redirect to home/marketplace
   };
 

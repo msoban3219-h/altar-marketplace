@@ -97,16 +97,20 @@ export const AIProvider = ({ children }) => {
     });
   };
   
-  const resellAgent = (id, newPrice) => {
+  const resellAgent = (id, resellData) => {
     setAIModels(prev => {
       const updated = prev.map(m => {
         if (m.id === id) {
           return { 
             ...m, 
-            buyPrice: Number(newPrice),
-            status: null, // Clear 'Sold Out' or 'Rent Out'
-            isBought: false, // Reset so it can be 'bought' again by a new user
-            isRented: false
+            buyPrice: Number(resellData.buyPrice || m.buyPrice),
+            rentPrice: Number(resellData.rentPrice || m.rentPrice || 25),
+            subscriptionPrice: Number(resellData.subscriptionPrice || m.subscriptionPrice || 10),
+            modes: resellData.modes || { buy: true, rent: true, subscription: true },
+            status: null, 
+            isBought: false, 
+            isRented: false,
+            isSubscribed: false
           };
         }
         return m;

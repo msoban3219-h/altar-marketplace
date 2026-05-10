@@ -4,10 +4,12 @@ import { useAuth } from "../../contexts/AuthContext";
 import { useRouter } from "next/navigation";
 import { GoogleOAuthProvider, GoogleLogin } from '@react-oauth/google';
 import { jwtDecode } from "jwt-decode";
+import { useModal } from "../../contexts/ModalContext";
 
 export default function SignUp() {
   const { signup, googleLogin } = useAuth();
   const router = useRouter();
+  const { showAlert } = useModal();
   const [formData, setFormData] = useState({ name: "", email: "", password: "" });
   const [showPass, setShowPass] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
@@ -18,18 +20,18 @@ export default function SignUp() {
 
   const handleSignUp = async () => {
     const { name, email, password } = formData;
-    if (!name || !email || !password) return alert("Please fill all fields");
+    if (!name || !email || !password) return showAlert("Incomplete Data", "Please fill all fields to initialize your account.");
 
     // Password Complexity Checks
-    if (password.length < 8) return alert("Security Check: Password must be at least 8 characters long.");
-    if (!/\d/.test(password)) return alert("Security Check: Password must contain at least one number.");
-    if (!/[A-Z]/.test(password)) return alert("Security Check: Password must contain at least one uppercase letter.");
+    if (password.length < 8) return showAlert("Security Check", "Security Check: Password must be at least 8 characters long.");
+    if (!/\d/.test(password)) return showAlert("Security Check", "Security Check: Password must contain at least one number.");
+    if (!/[A-Z]/.test(password)) return showAlert("Security Check", "Security Check: Password must contain at least one uppercase letter.");
 
     // Check if account already exists
     const data = await fetch('/api/db?key=accounts').then(res => res.json());
     const accounts = data.value || [];
     if (accounts.find(a => a.email === email)) {
-      return alert("Registration failed. Email might already be in use.");
+      return showAlert("Conflict", "Registration failed. Email might already be in use.");
     }
 
     // Account is real, proceed with direct creation
@@ -37,10 +39,10 @@ export default function SignUp() {
     setIsVerifying(false);
 
     if (success) {
-      alert("Account created successfully!");
+      showAlert("Success", "Account created successfully!");
       router.push("/signin");
     } else {
-      alert("Registration failed during creation.");
+      showAlert("Error", "Registration failed during creation.");
     }
   };
 
@@ -50,10 +52,10 @@ export default function SignUp() {
 
     const success = await googleLogin(name, email, sub);
     if (success) {
-      alert("Google Account verified and logged in successfully!");
+      showAlert("Authenticated", "Google Account verified and logged in successfully!");
       router.push("/profile");
     } else {
-      alert("Failed to authenticate via Google.");
+      showAlert("Auth Error", "Failed to authenticate via Google.");
     }
   };
 
@@ -167,7 +169,7 @@ export default function SignUp() {
             <div className="flex justify-center w-full group/google">
               <GoogleLogin
                 onSuccess={handleGoogleSuccess}
-                onError={() => alert('Google Sign In Failed')}
+                onError={() => showAlert('Auth Error', 'Google Sign In Failed')}
                 theme="filled_black"
                 size="large"
                 shape="pill"

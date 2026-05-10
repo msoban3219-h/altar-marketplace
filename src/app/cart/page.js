@@ -6,6 +6,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { useAI } from "../../contexts/AIContext";
 import { useEscrow } from "../../contexts/EscrowContext";
 import { useRegion } from "../../contexts/RegionContext";
+import { useModal } from "../../contexts/ModalContext";
 
 export default function Cart() {
   const { cartItems, removeFromCart, clearCart, togglePurchaseMode, updateRentDays, applyDiscount } = useCart();
@@ -13,6 +14,7 @@ export default function Cart() {
   const { executeSmartContract } = useAI();
   const { initiateEscrow } = useEscrow();
   const { formatPrice, t } = useRegion();
+  const { showAlert } = useModal();
   const [showPayment, setShowPayment] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState("card");
   const [discountCode, setDiscountCode] = useState("");
@@ -67,9 +69,9 @@ export default function Cart() {
     });
 
     if (found) {
-      alert("Discount code applied successfully!");
+      showAlert("Promotion Applied", "The discount sequence has been successfully synchronized with your cart.");
     } else {
-      alert("Invalid code for these items.");
+      showAlert("Invalid Sequence", "This code does not match any active promotion for the items in your cart.");
     }
   };
 
@@ -312,13 +314,13 @@ export default function Cart() {
               e.preventDefault();
 
               if (!user) {
-                alert("Please sign in to complete your purchase.");
+                showAlert("Identity Required", "Please sign in to establish a secure link for this purchase.");
                 return;
               }
 
               if (paymentMethod === 'wallet') {
                 if (user.walletBalance < totals.finalTotal) {
-                  alert("Insufficient wallet balance.");
+                  showAlert("Insufficient Balance", "Your node balance is below the required threshold for this transaction.");
                   return;
                 }
               }
@@ -355,7 +357,7 @@ export default function Cart() {
                       initiateEscrow(user.name, seller, itemId, price, item.purchaseMode || "buy", agentName, rentDays);
                     });
                   } else {
-                    alert("Wallet deduction failed during contract execution.");
+                    showAlert("Deduction Failure", "Critical error during fund extraction. Transaction aborted.");
                     setIsProcessingContract(false);
                     return;
                   }

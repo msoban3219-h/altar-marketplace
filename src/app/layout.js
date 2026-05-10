@@ -7,6 +7,7 @@ import { AIProvider } from "../contexts/AIContext";
 import { MessageProvider } from "../contexts/MessageContext";
 import { EscrowProvider } from "../contexts/EscrowContext";
 import { RegionProvider } from "../contexts/RegionContext";
+import { ModalProvider } from "../contexts/ModalContext";
 import { GoogleOAuthProvider } from '@react-oauth/google';
 
 export default function RootLayout({ children }) {
@@ -20,21 +21,23 @@ export default function RootLayout({ children }) {
       <body suppressHydrationWarning className="font-sans bg-black text-black antialiased selection:bg-[#1dbf73] selection:text-white">
         <GoogleOAuthProvider clientId={process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID}>
           <RegionProvider>
-            <AuthProvider>
-              <MessageProvider>
-                <AIProvider>
-                  <EscrowProvider>
-                    <CartProvider>
-                      <Header />
-                      <main className="min-h-screen">
-                        {children}
-                      </main>
-                      <Footer />
-                    </CartProvider>
-                  </EscrowProvider>
-                </AIProvider>
-              </MessageProvider>
-            </AuthProvider>
+            <ModalProvider>
+              <AuthProvider>
+                <MessageProvider>
+                  <AIProvider>
+                    <EscrowProvider>
+                      <CartProvider>
+                        <Header />
+                        <main className="min-h-screen">
+                          {children}
+                        </main>
+                        <Footer />
+                      </CartProvider>
+                    </EscrowProvider>
+                  </AIProvider>
+                </MessageProvider>
+              </AuthProvider>
+            </ModalProvider>
           </RegionProvider>
         </GoogleOAuthProvider>
       </body>

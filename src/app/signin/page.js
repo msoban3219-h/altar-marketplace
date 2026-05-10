@@ -4,24 +4,26 @@ import { useAuth } from "../../contexts/AuthContext";
 import { useRouter } from "next/navigation";
 import { GoogleOAuthProvider, GoogleLogin } from '@react-oauth/google';
 import { jwtDecode } from "jwt-decode";
+import { useModal } from "../../contexts/ModalContext";
 
 export default function SignIn() {
   const { login, googleLogin } = useAuth();
   const router = useRouter();
+  const { showAlert } = useModal();
   const [email, setEmail] = useState("");
   const [pass, setPass] = useState("");
   const [showPass, setShowPass] = useState(false);
 
   const handleLogin = async () => {
-    if (!email || !pass) return alert("Please enter both email and password");
-    if (pass.length < 8) return alert("Password must be at least 8 characters long for security.");
+    if (!email || !pass) return showAlert("Missing Credentials", "Please enter both email and password to verify your identity.");
+    if (pass.length < 8) return showAlert("Security Alert", "Identity security protocols require a minimum of 8 characters.");
 
     const success = await login(email, pass);
 
     if (success) {
       router.push("/profile");
     } else {
-      alert("Invalid credentials.");
+      showAlert("Verification Failed", "The provided credentials do not match any known node on the Altar Network.");
     }
   };
   const handleGoogleSuccess = async (credentialResponse) => {
@@ -32,7 +34,7 @@ export default function SignIn() {
     if (success) {
       router.push("/profile");
     } else {
-      alert("Google Authentication failed.");
+      showAlert("Auth Error", "Google Authentication sequence failed to initialize.");
     }
   };
 
@@ -134,7 +136,7 @@ export default function SignIn() {
             <div className="flex justify-center w-full group/google">
               <GoogleLogin
                 onSuccess={handleGoogleSuccess}
-                onError={() => alert('Google Sign In Failed')}
+                onError={() => showAlert('Auth Error', 'Google Sign In sequence interrupted.')}
                 theme="filled_black"
                 size="large"
                 shape="pill"

@@ -2,11 +2,13 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "../../contexts/AuthContext";
 import { useRegion } from "../../contexts/RegionContext";
+import { useModal } from "../../contexts/ModalContext";
 import Link from "next/link";
 
 export default function Wallet() {
   const { user, addFunds } = useAuth();
   const { formatPrice, t } = useRegion();
+  const { showAlert } = useModal();
   const [mounted, setMounted] = useState(false);
   const [topUpAmount, setTopUpAmount] = useState("");
   const [showTopUpModal, setShowTopUpModal] = useState(false);
@@ -39,7 +41,7 @@ export default function Wallet() {
     e.preventDefault();
     const amount = parseFloat(topUpAmount);
     if (isNaN(amount) || amount <= 0) {
-      alert("Please enter a valid amount.");
+      showAlert("Invalid Amount", "Please enter a valid numeric value for your fund injection.");
       return;
     }
 

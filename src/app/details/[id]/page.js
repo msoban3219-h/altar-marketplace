@@ -5,6 +5,7 @@ import { useAI } from "../../../contexts/AIContext";
 import { useCart } from "../../../contexts/CartContext";
 import { useAuth } from "../../../contexts/AuthContext";
 import { useMessages } from "../../../contexts/MessageContext";
+import { useModal } from "../../../contexts/ModalContext";
 import Link from "next/link";
 
 export default function AgentDetails() {
@@ -14,6 +15,7 @@ export default function AgentDetails() {
   const { addToCart } = useCart();
   const { user } = useAuth();
   const { sendMessage, getConversation } = useMessages();
+  const { showAlert, showConfirm } = useModal();
   const [model, setModel] = useState(null);
   const [mounted, setMounted] = useState(false);
 
@@ -111,7 +113,7 @@ export default function AgentDetails() {
       purchaseMode: mode,
       model: model
     });
-    alert(`Added to cart with ${mode} license.`);
+    showAlert("Transmission Queued", `AI Agent added to cart with ${mode} license.`);
   };
 
   const handleSendMessage = (e) => {
@@ -497,7 +499,7 @@ export default function AgentDetails() {
                   >
                     <div className="flex items-center gap-1">
                       <label className="p-2.5 rounded-xl hover:bg-white/5 text-white/40 hover:text-green-400 transition-all cursor-pointer group">
-                        <input type="file" className="hidden" onChange={(e) => alert(`File "${e.target.files[0]?.name}" attached to message.`)} />
+                        <input type="file" className="hidden" onChange={(e) => showAlert("Signal Attached", `File "${e.target.files[0]?.name}" attached to message.`)} />
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.51a2 2 0 0 1-2.83-2.83l8.49-8.48" /></svg>
                       </label>
                       <button
@@ -650,7 +652,7 @@ export default function AgentDetails() {
                                 addReview(model.id, { ...reviewForm, user: user.name });
                                 setReviewForm({ rating: 5, comment: "" });
                                 setIsReviewing(false);
-                                alert("Review posted successfully!");
+                                showAlert("Review Finalized", "Your experience has been immutably recorded in the community feedback ledger.");
                               }
                             }}
                             className="flex-1 bg-green-500 text-white py-3 rounded-xl font-black text-xs uppercase tracking-widest shadow-lg shadow-green-500/20"
@@ -667,11 +669,11 @@ export default function AgentDetails() {
                           const isCreator = model.creator === user?.name;
 
                           if (isCreator) {
-                            alert("Creators cannot review their own agents.");
+                            showAlert("Access Restricted", "Creators cannot review their own agents.");
                           } else if (!hasPurchased) {
-                            alert("Verifiable usage required. Only buyers can review this AI.");
+                            showAlert("Verification Failed", "Verifiable usage required. Only authenticated buyers can transmit reviews.");
                           } else if (isAlreadyReviewer) {
-                            alert("You have already reviewed this agent.");
+                            showAlert("Duplicate Signal", "You have already transmitted a review for this agent.");
                           } else {
                             setIsReviewing(true);
                           }

@@ -4,13 +4,15 @@ import { useAuth } from "../../contexts/AuthContext";
 import { useAI } from "../../contexts/AIContext";
 import { useEscrow } from "../../contexts/EscrowContext";
 import { useRegion } from "../../contexts/RegionContext";
+import { useModal } from "../../contexts/ModalContext";
 import Link from "next/link";
 
 export default function Profile() {
   const { user, userAvatar, updateUserAvatar } = useAuth();
   const { aiModels, updateAgentPrice, removeModel, resellAgent } = useAI();
-  const { escrows, releaseFunds } = useEscrow();
+  const { escrows, releaseFunds, cancelEscrow } = useEscrow();
   const { formatPrice, t } = useRegion();
+  const { showAlert, showConfirm } = useModal();
   const [mounted, setMounted] = useState(false);
 
   // --- UPDATED STATE FOR TOGGLE ---
@@ -18,18 +20,24 @@ export default function Profile() {
 
   // Resell state
   const [resellAgentId, setResellAgentId] = useState(null);
-  const [newPrice, setNewPrice] = useState("");
+  const [resellForm, setResellForm] = useState({
+    buyPrice: "",
+    rentPrice: "",
+    subscriptionPrice: "",
+    modes: { buy: true, rent: true, subscription: true }
+  });
 
   const handleUpdatePrice = (e, agentId) => {
     e.preventDefault();
-    if (!newPrice || isNaN(newPrice) || Number(newPrice) <= 0) {
-      alert("Please enter a valid price");
+
+    if (resellForm.modes.buy && (!resellForm.buyPrice || isNaN(resellForm.buyPrice) || Number(resellForm.buyPrice) <= 0)) {
+      showAlert("Invalid Price", "Please enter a valid Buy price.");
       return;
     }
-    resellAgent(agentId, newPrice);
+
+    resellAgent(agentId, resellForm);
     setResellAgentId(null);
-    setNewPrice("");
-    alert("Agent successfully listed on the secondary market! Its 'Sold Out' status has been cleared.");
+    showAlert("Re-listing Success", "Agent successfully listed on the secondary market with your custom pricing configuration!");
   };
 
   // Load saved data and prevent hydration mismatch
@@ -47,13 +55,13 @@ export default function Profile() {
 
       // 2. Check if the agent is currently actively rented
       const isRented = model.rentedUntil && new Date(model.rentedUntil) > new Date();
-      
+
       // Find the last person who rented it
       const lastRentTx = model.history?.slice().reverse().find(h => h.action === 'Rented');
       const isCurrentRenter = isRented && lastRentTx && lastRentTx.to === user.name;
 
       // 3. Check if the user is a subscriber
-      const isSubscriber = model.history?.some(h => 
+      const isSubscriber = model.history?.some(h =>
         h.to === user.name && h.action === 'Subscribed'
       );
 
@@ -99,10 +107,14 @@ export default function Profile() {
   };
 
   const handleUnlist = (agentId) => {
-    if (confirm("Are you sure you want to unlist this agent?")) {
-      removeModel(agentId);
-      alert("Agent successfully unlisted.");
-    }
+    showConfirm(
+      "Unlist Agent",
+      "Are you sure you want to remove this agent from the marketplace?",
+      () => {
+        removeModel(agentId);
+        showAlert("Success", "Agent successfully unlisted.");
+      }
+    );
   };
 
   // --- UPDATED TOGGLE HANDLER ---
@@ -110,7 +122,7 @@ export default function Profile() {
     const message = platformMode === "altar"
       ? "Welcome to Altera!"
       : "Welcome to Alter!";
-    alert(message);
+    showAlert("Connection Initialized", message);
   };
 
   if (!mounted) return null;
@@ -215,10 +227,25 @@ export default function Profile() {
                     Seller: <span className="text-white">{escrow.sellerName}</span> • Amount Locked: <span className="text-green-400 font-bold">{formatPrice(Number(escrow.amount))}</span>
                   </p>
                 </div>
-                <div className="text-right">
+                <div className="flex flex-col items-end gap-3">
                   <span className="inline-block border border-white/10 rounded-xl px-4 py-3 text-xs font-bold text-white/60 bg-black">
                     Waiting for seller to accept payment & release agent
                   </span>
+                  <button
+                    onClick={() => {
+                      showConfirm(
+                        "Cancel Escrow",
+                        "Cancel this request? Your funds will be immediately refunded to your wallet.",
+                        () => {
+                          cancelEscrow(escrow.id);
+                          showAlert("Refunded", "Transaction cancelled. Funds returned to wallet.");
+                        }
+                      );
+                    }}
+                    className="text-red-400 hover:text-white font-black text-[10px] uppercase tracking-widest p-2 transition-colors border border-red-500/20 hover:bg-red-500 rounded-lg"
+                  >
+                    Cancel Request & Refund
+                  </button>
                 </div>
               </div>
             ))}
@@ -236,12 +263,29 @@ export default function Profile() {
                     Buyer: <span className="text-white">{escrow.buyerName}</span> • Amount Pending: <span className="text-green-400 font-bold">{formatPrice(Number(escrow.amount))}</span>
                   </p>
                 </div>
-                <button
-                  onClick={() => releaseFunds(escrow.id)}
-                  className="w-full md:w-auto bg-gradient-to-r from-green-600 to-green-400 text-white px-8 py-4 rounded-2xl font-black uppercase text-xs hover:shadow-lg hover:shadow-green-500/25 transition-all duration-300 active:scale-95 whitespace-nowrap"
-                >
-                  Accept Payment & Release Agent
-                </button>
+                <div className="flex flex-col md:flex-row gap-3">
+                  <button
+                    onClick={() => {
+                      showConfirm(
+                        "Reject Transaction",
+                        "Reject this transaction? The buyer will be automatically refunded.",
+                        () => {
+                          cancelEscrow(escrow.id);
+                          showAlert("Transaction Rejected", "Buyer has been refunded.");
+                        }
+                      );
+                    }}
+                    className="w-full md:w-auto bg-red-500/10 border border-red-500/20 text-red-400 px-8 py-4 rounded-2xl font-black uppercase text-xs hover:bg-red-500 hover:text-white transition-all duration-300 active:scale-95 whitespace-nowrap"
+                  >
+                    Reject & Refund
+                  </button>
+                  <button
+                    onClick={() => releaseFunds(escrow.id)}
+                    className="w-full md:w-auto bg-gradient-to-r from-green-600 to-green-400 text-white px-8 py-4 rounded-2xl font-black uppercase text-xs hover:shadow-lg hover:shadow-green-500/25 transition-all duration-300 active:scale-95 whitespace-nowrap"
+                  >
+                    Accept Payment & Release Agent
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -299,12 +343,21 @@ export default function Profile() {
                       {agent.owner === user.name && (
                         <button
                           onClick={() => {
-                            setResellAgentId(resellAgentId === agent.id ? null : agent.id);
-                            setNewPrice(agent.buyPrice || "");
+                            if (resellAgentId === agent.id) {
+                              setResellAgentId(null);
+                            } else {
+                              setResellAgentId(agent.id);
+                              setResellForm({
+                                buyPrice: agent.buyPrice || "",
+                                rentPrice: agent.rentPrice || 25,
+                                subscriptionPrice: agent.subscriptionPrice || 10,
+                                modes: agent.modes || { buy: true, rent: true, subscription: true }
+                              });
+                            }
                           }}
-                          className="bg-green-500/10 text-green-400 border border-green-500/20 hover:bg-green-500 hover:text-white px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all"
+                          className={`border px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all ${resellAgentId === agent.id ? 'bg-red-500 border-red-500 text-white' : 'bg-green-500/10 text-green-400 border-green-500/20 hover:bg-green-500 hover:text-white'}`}
                         >
-                          Resell
+                          {resellAgentId === agent.id ? 'Cancel' : 'Resell'}
                         </button>
                       )}
                       <Link
@@ -328,23 +381,85 @@ export default function Profile() {
                   {resellAgentId === agent.id && (
                     <form
                       onSubmit={(e) => handleUpdatePrice(e, agent.id)}
-                      className="mt-2 p-4 bg-black rounded-2xl flex items-center gap-3 border border-white/5"
+                      className="mt-6 p-8 bg-[#0a0a0a] rounded-[32px] border border-green-500/20 animate-in fade-in slide-in-from-top-4 duration-500 shadow-[0_20px_50px_rgba(0,0,0,0.5)]"
                     >
-                      <input
-                        type="number"
-                        value={newPrice}
-                        onChange={(e) => setNewPrice(e.target.value)}
-                        placeholder="New Price ($)"
-                        className="flex-1 px-4 py-2 rounded-xl border border-white/10 outline-none focus:border-green-500 text-sm font-bold bg-black text-white placeholder:text-gray-600 transition-colors"
-                        step="0.01"
-                        min="1"
-                        required
-                      />
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+                        {/* Full Buy Card */}
+                        <div className="bg-black/60 p-4 rounded-2xl border border-white/5 flex flex-col h-full min-h-[160px] justify-between transition-all hover:border-green-500/20">
+                          <div className="flex flex-col items-center gap-3 mb-3">
+                            <label className="text-[9px] font-black uppercase text-white/40 tracking-[0.2em] leading-none whitespace-nowrap">Full Buy</label>
+                            <input 
+                              type="checkbox" 
+                              checked={resellForm.modes.buy} 
+                              onChange={(e) => setResellForm({ ...resellForm, modes: { ...resellForm.modes, buy: e.target.checked } })}
+                              className="accent-green-500 w-3.5 h-3.5 cursor-pointer"
+                            />
+                          </div>
+                          <div className="relative">
+                            <input
+                              type="number"
+                              value={resellForm.buyPrice}
+                              disabled={!resellForm.modes.buy}
+                              onChange={(e) => setResellForm({ ...resellForm, buyPrice: e.target.value })}
+                              placeholder="0.00"
+                              className="w-full bg-black/40 border border-white/5 rounded-xl py-3 text-center text-base font-black text-white outline-none focus:border-green-500/50 disabled:opacity-20 transition-all placeholder:text-white/5 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                            />
+                          </div>
+                        </div>
+
+                        {/* Daily Rent Card */}
+                        <div className="bg-black/60 p-4 rounded-2xl border border-white/5 flex flex-col h-full min-h-[160px] justify-between transition-all hover:border-green-500/20">
+                          <div className="flex flex-col items-center gap-3 mb-3">
+                            <label className="text-[9px] font-black uppercase text-white/40 tracking-[0.2em] leading-none whitespace-nowrap">Daily Rent</label>
+                            <input 
+                              type="checkbox" 
+                              checked={resellForm.modes.rent} 
+                              onChange={(e) => setResellForm({ ...resellForm, modes: { ...resellForm.modes, rent: e.target.checked } })}
+                              className="accent-green-500 w-3.5 h-3.5 cursor-pointer"
+                            />
+                          </div>
+                          <div className="relative">
+                            <input
+                              type="number"
+                              value={resellForm.rentPrice}
+                              disabled={!resellForm.modes.rent}
+                              onChange={(e) => setResellForm({ ...resellForm, rentPrice: e.target.value })}
+                              placeholder="0.00"
+                              className="w-full bg-black/40 border border-white/5 rounded-xl py-3 text-center text-base font-black text-white outline-none focus:border-green-500/50 disabled:opacity-20 transition-all placeholder:text-white/5 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                            />
+                          </div>
+                        </div>
+
+                        {/* Subscription Card */}
+                        <div className="bg-black/60 p-4 rounded-2xl border border-white/5 flex flex-col h-full min-h-[160px] justify-between transition-all hover:border-green-500/20">
+                          <div className="flex flex-col items-center gap-3 mb-3">
+                            <label className="text-[9px] font-black uppercase text-white/40 tracking-[0.2em] leading-none whitespace-nowrap">Subscription</label>
+                            <input 
+                              type="checkbox" 
+                              checked={resellForm.modes.subscription} 
+                              onChange={(e) => setResellForm({ ...resellForm, modes: { ...resellForm.modes, subscription: e.target.checked } })}
+                              className="accent-green-500 w-3.5 h-3.5 cursor-pointer"
+                            />
+                          </div>
+                          <div className="relative">
+                            <input
+                              type="number"
+                              value={resellForm.subscriptionPrice}
+                              disabled={!resellForm.modes.subscription}
+                              onChange={(e) => setResellForm({ ...resellForm, subscriptionPrice: e.target.value })}
+                              placeholder="0.00"
+                              className="w-full bg-black/40 border border-white/5 rounded-xl py-3 text-center text-base font-black text-white outline-none focus:border-green-500/50 disabled:opacity-20 transition-all placeholder:text-white/5 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
                       <button
                         type="submit"
-                        className="bg-green-500 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-green-400 transition-colors"
+                        className="w-full mt-8 bg-gradient-to-r from-green-600 to-green-400 text-white py-5 rounded-[22px] text-[11px] font-black uppercase tracking-[0.3em] hover:shadow-[0_20px_40px_rgba(34,197,94,0.25)] transition-all shadow-xl active:scale-95 group"
                       >
-                        Update Price
+                        <span className="relative z-10">Deploy Listing Update</span>
+                        <div className="absolute inset-0 bg-white/10 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700 skew-x-12"></div>
                       </button>
                     </form>
                   )}
