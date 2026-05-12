@@ -13,7 +13,7 @@
     "deep-email-validator": "^0.1.27",
     "jwt-decode": "^4.0.0",
     "mongodb": "^7.2.0",
-    "next": "15.1.0",
+    "next": "15.1.11",
     "nodemailer": "^8.0.7",
     "pg": "^8.20.0",
     "react": "^19.0.0",
