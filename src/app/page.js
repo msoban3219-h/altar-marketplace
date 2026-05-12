@@ -262,7 +262,11 @@ export default function Home() {
 
             <div className="animate-marquee flex gap-x-8 items-center">
               {(() => {
-                const topSellers = [...aiModels].sort((a, b) => (b.history?.length || 0) - (a.history?.length || 0)).slice(0, 10);
+                const topSellers = [...aiModels].sort((a, b) => {
+                  const rA = a.reviews > 0 ? Number(a.rating || 0) : 0;
+                  const rB = b.reviews > 0 ? Number(b.rating || 0) : 0;
+                  return rB - rA || (b.history?.length || 0) - (a.history?.length || 0);
+                }).slice(0, 10);
                 return [...topSellers, ...topSellers].map((model, i) => (
                   <Link
                     href={`/details/${model.id}`}
@@ -275,7 +279,15 @@ export default function Home() {
                       <div className="absolute -top-1 -right-1 bg-green-500 text-[7px] font-black px-2 py-0.5 rounded-full text-white shadow-[0_0_15px_rgba(34,197,94,0.5)] z-20">#{i % 10 + 1}</div>
                     </div>
                     <div>
-                      <p className="text-white font-bold text-[13px] tracking-tight group-hover:text-green-400 transition-colors">{model.name}</p>
+                      <div className="flex items-center gap-2">
+                        <p className="text-white font-bold text-[13px] tracking-tight group-hover:text-green-400 transition-colors">{model.name}</p>
+                        {model.reviews > 0 && (
+                          <div className="flex items-center gap-0.5 bg-green-500/10 px-1.5 py-0.5 rounded text-[8px] text-green-400 font-black border border-green-500/20">
+                            <span>{model.rating}</span>
+                            <span className="scale-75">★</span>
+                          </div>
+                        )}
+                      </div>
                       <div className="flex items-center gap-2 mt-1">
                         <div className="w-1 h-1 bg-green-500 rounded-full animate-flicker"></div>
                         <p className="text-green-400 text-[9px] font-black uppercase tracking-[0.2em]">

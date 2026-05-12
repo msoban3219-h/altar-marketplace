@@ -156,7 +156,7 @@ export const AuthProvider = ({ children }) => {
     // Update the master accounts array to persist changes across logins
     const data = await fetch('/api/db?key=accounts').then(res => res.json());
     const accounts = data.value || [];
-    const updatedAccounts = accounts.map(a => a.id === user.id ? updatedUser : a);
+    const updatedAccounts = accounts.map(a => a.id === user.id ? { ...a, ...updatedUser } : a);
     await fetch('/api/db', { method: 'POST', body: JSON.stringify({ action: 'set', key: 'accounts', value: updatedAccounts }) });
     return true;
   };
@@ -179,7 +179,7 @@ export const AuthProvider = ({ children }) => {
 
     const data = await fetch('/api/db?key=accounts').then(res => res.json());
     const accounts = data.value || [];
-    const updatedAccounts = accounts.map(a => a.id === user.id ? updatedUser : a);
+    const updatedAccounts = accounts.map(a => a.id === user.id ? { ...a, ...updatedUser } : a);
     await fetch('/api/db', { method: 'POST', body: JSON.stringify({ action: 'set', key: 'accounts', value: updatedAccounts }) });
     return true;
   };
@@ -228,7 +228,7 @@ export const AuthProvider = ({ children }) => {
 
     const data = await fetch('/api/db?key=accounts').then(res => res.json());
     const accounts = data.value || [];
-    const updatedAccounts = accounts.map(a => a.id === user.id ? updatedUser : a);
+    const updatedAccounts = accounts.map(a => a.id === user.id ? { ...a, ...updatedUser } : a);
     await fetch('/api/db', { method: 'POST', body: JSON.stringify({ action: 'set', key: 'accounts', value: updatedAccounts }) });
   };
 
@@ -241,7 +241,7 @@ export const AuthProvider = ({ children }) => {
 
     const data = await fetch('/api/db?key=accounts').then(res => res.json());
     const accounts = data.value || [];
-    const updatedAccounts = accounts.map(a => a.id === user.id ? updatedUser : a);
+    const updatedAccounts = accounts.map(a => a.id === user.id ? { ...a, ...updatedUser } : a);
     await fetch('/api/db', { method: 'POST', body: JSON.stringify({ action: 'set', key: 'accounts', value: updatedAccounts }) });
   };
 

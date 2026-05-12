@@ -4,17 +4,21 @@ import Link from "next/link";
 import { useCart } from "../contexts/CartContext";
 import { useAuth } from "../contexts/AuthContext";
 import { useRegion } from "../contexts/RegionContext";
+import { useWishlist } from "../contexts/WishlistContext";
 import { usePathname } from "next/navigation";
+import WishlistModal from "./WishlistModal";
 
 export default function Header() {
   const { cartItems } = useCart();
   const { user, userAvatar, logout } = useAuth();
   const { settings, updateSettings, t } = useRegion();
+  const { wishlist } = useWishlist();
   const [mounted, setMounted] = useState(false);
   const pathname = usePathname();
 
   const [tempSettings, setTempSettings] = useState({ ...settings });
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isWishlistOpen, setIsWishlistOpen] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -59,7 +63,7 @@ export default function Header() {
         <div className="max-w-[1400px] mx-auto bg-black/40 backdrop-blur-3xl border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.5)] rounded-[2rem] transition-all duration-500 hover:border-green-500/20 group/nav overflow-hidden">
           {/* Animated Inner Shine */}
           <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/5 to-transparent -translate-x-full group-hover/nav:translate-x-full transition-transform duration-1000"></div>
-          
+
           <div className="relative px-6 py-2.5 flex justify-between items-center">
             {/* Logo Section */}
             <div className="flex flex-col group/logo">
@@ -75,31 +79,49 @@ export default function Header() {
             {/* Navigation Links */}
             <div className="hidden lg:flex items-center gap-10 text-[11px] font-black uppercase tracking-[0.2em] text-white/40">
               {[
-                { label: t('home'), path: "/", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg> },
-                { label: t('listAi'), path: "/list-ai", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="M12 5v14M5 12h14"/></svg> },
-                { label: t('cart'), path: "/cart", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>, count: cartItems?.length },
-                ...(user ? [{ label: t('chat'), path: "/messages", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg> }] : [])
-              ].map((item) => (
-                <Link 
-                  key={item.path} 
-                  href={item.path} 
-                  className={`group/link relative flex items-center gap-3 transition-all duration-300 hover:text-white ${pathname === item.path ? "text-green-400" : ""}`}
-                >
-                  <span className="opacity-50 group-hover/link:opacity-100 group-hover/link:scale-110 transition-all">{item.icon}</span>
-                  {item.label}
-                  {item.count > 0 && (
-                    <span className="bg-green-500 text-black text-[8px] h-4 w-4 flex items-center justify-center rounded-full font-black shadow-[0_0_10px_rgba(34,197,94,0.5)]">
-                      {item.count}
-                    </span>
-                  )}
-                  <div className={`absolute -bottom-1 left-0 h-[1.5px] bg-green-500 transition-all duration-500 ${pathname === item.path ? "w-full" : "w-0 group-hover/link:w-full"}`}></div>
-                </Link>
+                { label: t('home'), path: "/", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg> },
+                { label: t('listAi'), path: "/list-ai", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="M12 5v14M5 12h14" /></svg> },
+                { label: "Wishlist", onClick: () => setIsWishlistOpen(true), icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" /></svg>, count: wishlist?.length },
+                { label: t('cart'), path: "/cart", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><circle cx="9" cy="21" r="1" /><circle cx="20" cy="21" r="1" /><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" /></svg>, count: cartItems?.length },
+                ...(user ? [{ label: t('chat'), path: "/messages", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg> }] : [])
+              ].map((item, idx) => (
+                item.path ? (
+                  <Link
+                    key={item.path}
+                    href={item.path}
+                    className={`group/link relative flex items-center gap-3 transition-all duration-300 hover:text-white ${pathname === item.path ? "text-green-400" : ""}`}
+                  >
+                    <span className="opacity-50 group-hover/link:opacity-100 group-hover/link:scale-110 transition-all">{item.icon}</span>
+                    {item.label}
+                    {item.count > 0 && (
+                      <span className="bg-green-500 text-black text-[8px] h-4 w-4 flex items-center justify-center rounded-full font-black shadow-[0_0_10px_rgba(34,197,94,0.5)]">
+                        {item.count}
+                      </span>
+                    )}
+                    <div className={`absolute -bottom-1 left-0 h-[1.5px] bg-green-500 transition-all duration-500 ${pathname === item.path ? "w-full" : "w-0 group-hover/link:w-full"}`}></div>
+                  </Link>
+                ) : (
+                  <button
+                    key={idx}
+                    onClick={item.onClick}
+                    className="group/link relative flex items-center gap-3 transition-all duration-300 hover:text-white"
+                  >
+                    <span className="opacity-50 group-hover/link:opacity-100 group-hover/link:scale-110 transition-all">{item.icon}</span>
+                    {item.label}
+                    {item.count > 0 && (
+                      <span className="bg-green-500 text-black text-[8px] h-4 w-4 flex items-center justify-center rounded-full font-black shadow-[0_0_10px_rgba(34,197,94,0.5)]">
+                        {item.count}
+                      </span>
+                    )}
+                    <div className="absolute -bottom-1 left-0 h-[1.5px] bg-green-500 transition-all duration-500 w-0 group-hover/link:w-full"></div>
+                  </button>
+                )
               ))}
             </div>
 
             {/* Right Action Cluster */}
             <div className="flex items-center gap-6">
-              <button 
+              <button
                 onClick={() => setIsModalOpen(true)}
                 className="w-10 h-10 flex items-center justify-center bg-white/5 border border-white/10 rounded-xl hover:border-green-500/50 hover:bg-white/10 transition-all group/region"
               >
@@ -112,13 +134,13 @@ export default function Header() {
                 <div className="flex items-center gap-5">
                   <Link href="/wallet" className="flex items-center gap-3 bg-white/5 px-5 py-2.5 rounded-2xl border border-white/5 hover:border-green-500/30 hover:bg-white/10 transition-all group/wallet">
                     <span className="text-white/40 group-hover/wallet:text-green-400 transition-colors">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4" /><path d="M3 5v14a2 2 0 0 0 2 2h16v-5" /><path d="M18 12a2 2 0 0 0 0 4h4v-4Z" /></svg>
                     </span>
                     <span className="text-[10px] font-black uppercase tracking-widest text-white/60 group-hover/wallet:text-white transition-colors">
                       {t('wallet')}
                     </span>
                   </Link>
-                  
+
                   <Link href="/profile" className="relative group/avatar">
                     <div className="absolute inset-0 bg-green-500/20 blur-md rounded-full opacity-0 group-hover/avatar:opacity-100 transition-opacity"></div>
                     <div className="relative w-10 h-10 rounded-full bg-gradient-to-tr from-green-600 to-emerald-400 p-[1px] shadow-xl overflow-hidden border border-white/10">
@@ -166,7 +188,7 @@ export default function Header() {
                 <div className="space-y-2 group">
                   <label className="text-[9px] font-black uppercase tracking-widest text-white/40 ml-4 group-focus-within:text-green-400 transition-colors">{t('originLocation')}</label>
                   <div className="relative">
-                    <select 
+                    <select
                       value={settings.country.code}
                       onChange={(e) => {
                         const c = countries.find(x => x.code === e.target.value);
@@ -183,7 +205,7 @@ export default function Header() {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2 group">
                     <label className="text-[9px] font-black uppercase tracking-widest text-white/40 ml-4 group-focus-within:text-green-400 transition-colors">{t('language')}</label>
-                    <select 
+                    <select
                       value={settings.language.code}
                       onChange={(e) => {
                         const l = languages.find(x => x.code === e.target.value);
@@ -196,7 +218,7 @@ export default function Header() {
                   </div>
                   <div className="space-y-2 group">
                     <label className="text-[9px] font-black uppercase tracking-widest text-white/40 ml-4 group-focus-within:text-green-400 transition-colors">{t('currency')}</label>
-                    <select 
+                    <select
                       value={settings.currency.code}
                       onChange={(e) => {
                         const c = currencies.find(x => x.code === e.target.value);
@@ -220,6 +242,7 @@ export default function Header() {
           </div>
         </div>
       )}
+      <WishlistModal isOpen={isWishlistOpen} onClose={() => setIsWishlistOpen(false)} />
     </>
   );
 }

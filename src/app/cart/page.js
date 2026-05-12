@@ -16,14 +16,22 @@ export default function Cart() {
   const { formatPrice, t } = useRegion();
   const { showAlert } = useModal();
   const [showPayment, setShowPayment] = useState(false);
+  const [selectedId, setSelectedId] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState("card");
   const [discountCode, setDiscountCode] = useState("");
   const [mounted, setMounted] = useState(false);
 
+  // Sync selectedId with first item if none selected
+  useEffect(() => {
+    if (cartItems.length > 0 && !selectedId) {
+      setSelectedId(cartItems[0].id || cartItems[0].model?.id);
+    }
+  }, [cartItems, selectedId]);
+
   // Smart Contract Visualizer state
   const [contractStage, setContractStage] = useState(0);
   const [isProcessingContract, setIsProcessingContract] = useState(false);
-  
+
   // Receipt State
   const [receiptData, setReceiptData] = useState(null);
 
@@ -34,33 +42,24 @@ export default function Cart() {
 
   // Real-time calculation of totals based on cartItems state
   const totals = useMemo(() => {
-    if (!cartItems || cartItems.length === 0) {
+    const selectedItem = cartItems.find(i => (i.id || i.model?.id) === selectedId);
+    if (!selectedItem) {
       return { subtotal: 0, discountAmount: 0, serviceFee: 0, finalTotal: 0 };
     }
 
-    let subtotal = 0;
-    let totalDiscount = 0;
-
-    cartItems.forEach((item) => {
-      const price = Number(item.price) || 0;
-      const rentDays = item.rentDays || 1;
-      const basePrice = item.purchaseMode === "rent" ? price * rentDays : price;
-      
-      subtotal += basePrice;
-      if (item.discountApplied) {
-        totalDiscount += (basePrice * (item.discountApplied / 100));
-      }
-    });
-
+    const price = Number(selectedItem.price) || 0;
+    const rentDays = selectedItem.rentDays || 1;
+    const subtotal = selectedItem.purchaseMode === "rent" ? price * rentDays : price;
+    const discountAmount = selectedItem.discountApplied ? (subtotal * (selectedItem.discountApplied / 100)) : 0;
     const serviceFee = subtotal > 0 ? 2.50 : 0;
-    const finalTotal = Math.max(0, subtotal - totalDiscount + serviceFee);
+    const finalTotal = Math.max(0, subtotal - discountAmount + serviceFee);
 
-    return { subtotal, discountAmount: totalDiscount, serviceFee, finalTotal };
-  }, [cartItems]);
+    return { subtotal, discountAmount, serviceFee, finalTotal };
+  }, [cartItems, selectedId]);
 
   const handleApplyDiscount = () => {
     if (!discountCode) return;
-    
+
     let found = false;
     cartItems.forEach(item => {
       if (applyDiscount(item.id || item.model?.id, discountCode)) {
@@ -89,7 +88,7 @@ export default function Cart() {
             <div className="absolute inset-0 bg-gradient-to-br from-green-500/5 to-transparent opacity-50"></div>
             <div className="relative z-10">
               <div className="w-20 h-20 bg-green-500/10 rounded-full flex items-center justify-center mx-auto mb-8 border border-green-500/20 group-hover:scale-110 transition-transform duration-500">
-                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>
               </div>
               <h2 className="text-3xl font-black mb-4 tracking-tight">Access <span className="text-green-500">Restricted</span></h2>
               <p className="text-white/40 text-sm font-bold uppercase tracking-[0.3em] mb-10 max-w-sm mx-auto">Please establish a digital presence to manage your AI fleet.</p>
@@ -120,14 +119,27 @@ export default function Cart() {
                 const displayPrice = isRenting ? base * rentDays : base;
 
                 return (
-                  <div key={itemId} className="bg-black rounded-3xl border border-white/5 p-6 flex gap-6 shadow-[0_8px_30px_rgb(0,0,0,0.4)] hover:border-green-500/30 transition-all duration-300 relative group">
+                  <div
+                    key={itemId}
+                    onClick={() => setSelectedId(itemId)}
+                    className={`bg-black rounded-3xl border p-6 flex gap-6 shadow-[0_8px_30px_rgb(0,0,0,0.4)] transition-all duration-300 relative group cursor-pointer ${selectedId === itemId ? 'border-green-500 shadow-[0_0_20px_rgba(34,197,94,0.2)]' : 'border-white/5 hover:border-white/20'
+                      }`}
+                  >
+                    {/* Selection Indicator */}
+                    {selectedId === itemId && (
+                      <div className="absolute -left-1 top-1/2 -translate-y-1/2 w-1.5 h-12 bg-green-500 rounded-r-full shadow-[4px_0_15px_rgba(34,197,94,0.4)]"></div>
+                    )}
 
                     {/* Remove Button */}
                     <button
-                      onClick={() => removeFromCart(itemId)}
-                      className="absolute top-6 right-6 w-10 h-10 flex items-center justify-center rounded-full bg-black text-white/60 hover:bg-green-500/10 hover:text-green-400 transition-all z-50 cursor-pointer border border-white/5"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        removeFromCart(itemId);
+                        if (selectedId === itemId) setSelectedId(null);
+                      }}
+                      className="absolute top-6 right-6 w-10 h-10 flex items-center justify-center rounded-full bg-black text-white/60 hover:bg-red-500/10 hover:text-red-400 transition-all z-50 cursor-pointer border border-white/5"
                     >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
                     </button>
 
                     {/* Product Image */}
@@ -201,7 +213,7 @@ export default function Cart() {
                         <div className="mt-4 flex items-center gap-4">
                           <label className="text-[10px] font-black text-white/40 uppercase tracking-[0.2em]">Rent Duration:</label>
                           <div className="flex items-center gap-2">
-                            <input 
+                            <input
                               type="number"
                               min="1"
                               max="365"
@@ -342,55 +354,50 @@ export default function Cart() {
               });
 
               setTimeout(() => {
-                if (paymentMethod === 'wallet') {
-                  const success = deductFunds(totals.finalTotal);
-                  if (success) {
-                    cartItems.forEach(item => {
-                      const itemId = item.id || item.model?.id;
-                      const basePrice = Number(item.model?.buyPrice || item.price) || 0;
-                      const rentDays = item.rentDays || 1;
-                      const price = item.purchaseMode === "rent" ? Number(item.price) * rentDays : Number(item.price);
+                const targetItem = cartItems.find(i => (i.id || i.model?.id) === selectedId);
+                if (targetItem) {
+                  const itemId = targetItem.id || targetItem.model?.id;
+                  const rentDays = targetItem.rentDays || 1;
+                  const price = targetItem.purchaseMode === "rent" ? Number(targetItem.price) * rentDays : Number(targetItem.price);
+                  const seller = targetItem.model?.owner || targetItem.model?.creator || targetItem.creator || "Unknown";
+                  const agentName = targetItem.model?.name || targetItem.name || "Unknown Agent";
 
-                      const seller = item.model?.creator || item.creator || "Unknown";
-                      const agentName = item.model?.name || item.name || "Unknown Agent";
+                  let escrowSuccess = false;
 
-                      initiateEscrow(user.name, seller, itemId, price, item.purchaseMode || "buy", agentName, rentDays);
-                    });
+                  if (paymentMethod === 'wallet') {
+                    const success = deductFunds(totals.finalTotal);
+                    if (success) {
+                      initiateEscrow(user.name, seller, itemId, price, targetItem.purchaseMode || "buy", agentName, rentDays);
+                      escrowSuccess = true;
+                    } else {
+                      showAlert("Deduction Failure", "Critical error during fund extraction. Transaction aborted.");
+                      setIsProcessingContract(false);
+                      return;
+                    }
                   } else {
-                    showAlert("Deduction Failure", "Critical error during fund extraction. Transaction aborted.");
-                    setIsProcessingContract(false);
-                    return;
+                    // Card/Other payments
+                    initiateEscrow(user?.name || "Anonymous", seller, itemId, price, targetItem.purchaseMode || "buy", agentName, rentDays);
+                    escrowSuccess = true;
                   }
-                } else {
-                  cartItems.forEach(item => {
-                    const itemId = item.id || item.model?.id;
-                    const basePrice = Number(item.model?.buyPrice || item.price) || 0;
-                    const rentDays = item.rentDays || 1;
-                    const price = item.purchaseMode === "rent" ? Number(item.price) * rentDays : Number(item.price);
 
-                    const seller = item.model?.creator || item.creator || "Unknown";
-                    const agentName = item.model?.name || item.name || "Unknown Agent";
+                  if (escrowSuccess) {
+                    setReceiptData({
+                      id: `ESC-${Date.now().toString().slice(-8)}`,
+                      type: "Smart Contract Escrow",
+                      amount: totals.finalTotal,
+                      method: paymentMethod.toUpperCase(),
+                      items: targetItem?.model?.name || targetItem?.name || "AI Agent",
+                      date: new Date().toLocaleString(),
+                      status: "FUNDS LOCKED"
+                    });
 
-                    initiateEscrow(user?.name || "Anonymous", seller, itemId, price, item.purchaseMode || "buy", agentName, rentDays);
-                  });
+                    removeFromCart(selectedId);
+                    setSelectedId(null);
+                    setShowPayment(false);
+                  }
                 }
-
                 setIsProcessingContract(false);
                 setContractStage(0);
-                
-                // Show Escrow info but also generate Receipt
-                setReceiptData({
-                  id: `ESC-${Date.now().toString().slice(-8)}`,
-                  type: "Smart Contract Escrow",
-                  amount: totals.finalTotal,
-                  method: paymentMethod.toUpperCase(),
-                  items: cartItems.map(item => item.model?.name || item.name).join(", "),
-                  date: new Date().toLocaleString(),
-                  status: "FUNDS LOCKED"
-                });
-
-                clearCart();
-                setShowPayment(false);
               }, 5500);
             }}>
               {paymentMethod === 'wallet' && (
@@ -425,7 +432,7 @@ export default function Cart() {
           <div className="w-full max-w-md bg-black p-8 rounded-3xl border border-white/10 shadow-[0_20px_60px_rgba(0,0,0,0.8)] space-y-6">
             <div className={`flex items-center gap-4 transition-opacity duration-500 ${contractStage >= 1 ? 'opacity-100' : 'opacity-20'}`}>
               <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold ${contractStage > 1 ? 'bg-green-400 text-black' : 'bg-white/10 text-white'}`}>
-                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
               </span>
               <span className="text-sm font-bold text-white/80 uppercase tracking-widest">Verifying Identity Nodes</span>
             </div>
@@ -449,7 +456,7 @@ export default function Cart() {
       {receiptData && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-[300] flex items-center justify-center p-6">
           <div id="receipt-modal" className="bg-black border border-green-500/30 rounded-[32px] w-full max-w-[280px] p-6 relative shadow-[0_0_50px_rgba(0,0,0,1)] overflow-hidden font-mono text-white/80 animate-receipt-unfold flex flex-col items-center">
-            
+
             {/* Animated Scanline Effect */}
             <div className="absolute inset-0 pointer-events-none overflow-hidden opacity-20">
               <div className="w-full h-[2px] bg-green-400 animate-scanline shadow-[0_0_15px_rgba(34,197,94,1)]"></div>
@@ -457,10 +464,10 @@ export default function Cart() {
 
             {/* Holographic background effect */}
             <div className="absolute inset-0 bg-gradient-to-br from-green-500/10 via-transparent to-green-500/5 pointer-events-none"></div>
-            
+
             <div className="text-center mb-4 pb-4 border-b border-white/10 border-dashed relative z-10 w-full">
               <div className="w-10 h-10 bg-green-500/20 text-green-400 rounded-xl flex items-center justify-center mx-auto mb-2 shadow-[0_0_20px_rgba(34,197,94,0.4)] rotate-3">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
               </div>
               <h2 className="text-lg font-black text-white tracking-[0.2em] uppercase italic">Confirmed</h2>
               <p className="text-[8px] text-green-400 mt-1 font-black tracking-widest uppercase">Altar Network</p>
@@ -501,13 +508,13 @@ export default function Cart() {
             </div>
 
             <div className="flex flex-col gap-2 w-full mt-6 relative z-10">
-              <button 
+              <button
                 onClick={() => window.print()}
                 className="w-full bg-white/5 border border-white/10 hover:bg-white/10 text-white/60 py-2 rounded-xl font-bold text-[8px] uppercase tracking-widest transition-all"
               >
                 Take Screenshot / PDF
               </button>
-              <button 
+              <button
                 onClick={() => setReceiptData(null)}
                 className="w-full bg-green-500/20 border border-green-500/40 hover:bg-green-500/30 text-green-400 py-3 rounded-2xl font-black text-[10px] uppercase tracking-[0.4em] transition-all hover:shadow-[0_0_20px_rgba(34,197,94,0.2)] active:scale-95"
               >

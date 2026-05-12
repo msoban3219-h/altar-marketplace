@@ -8,6 +8,7 @@ import { MessageProvider } from "../contexts/MessageContext";
 import { EscrowProvider } from "../contexts/EscrowContext";
 import { RegionProvider } from "../contexts/RegionContext";
 import { ModalProvider } from "../contexts/ModalContext";
+import { WishlistProvider } from "../contexts/WishlistContext";
 import { GoogleOAuthProvider } from '@react-oauth/google';
 
 export default function RootLayout({ children }) {
@@ -25,15 +26,17 @@ export default function RootLayout({ children }) {
               <AuthProvider>
                 <MessageProvider>
                   <AIProvider>
-                    <EscrowProvider>
-                      <CartProvider>
-                        <Header />
-                        <main className="min-h-screen">
-                          {children}
-                        </main>
-                        <Footer />
-                      </CartProvider>
-                    </EscrowProvider>
+                    <WishlistProvider>
+                      <EscrowProvider>
+                        <CartProvider>
+                          <Header />
+                          <main className="min-h-screen">
+                            {children}
+                          </main>
+                          <Footer />
+                        </CartProvider>
+                      </EscrowProvider>
+                    </WishlistProvider>
                   </AIProvider>
                 </MessageProvider>
               </AuthProvider>

@@ -11,13 +11,17 @@ import Link from "next/link";
 export default function AgentDetails() {
   const pathname = usePathname();
   const id = pathname.split("/").pop(); // Extract ID from URL
-  const { aiModels, addReview, addReviewReply } = useAI();
+  const { aiModels, addReview, addReviewReply, updateAgentDetails } = useAI();
   const { addToCart } = useCart();
   const { user } = useAuth();
   const { sendMessage, getConversation } = useMessages();
   const { showAlert, showConfirm } = useModal();
   const [model, setModel] = useState(null);
   const [mounted, setMounted] = useState(false);
+
+  // Edit state
+  const [isEditing, setIsEditing] = useState(false);
+  const [editForm, setEditForm] = useState({ name: "", image: "" });
 
   // Chat state
   const [chatMessages, setChatMessages] = useState([]);
@@ -33,6 +37,7 @@ export default function AgentDetails() {
   const [reviewForm, setReviewForm] = useState({ rating: 5, comment: "" });
   const [replyForms, setReplyForms] = useState({}); // { reviewId: "text" }
   const [isReviewing, setIsReviewing] = useState(false);
+  const [reviewMode, setReviewMode] = useState("both"); // "stars" or "text"
 
   useEffect(() => {
     setMounted(true);
@@ -60,6 +65,7 @@ export default function AgentDetails() {
       let questions = 5;
 
       if (isOwner) {
+        // Full Buy/Owner case
         if (isRented && !isCurrentRenter) {
           fileAccess = false;
           questions = 0; // LOCKED during rent
@@ -67,19 +73,35 @@ export default function AgentDetails() {
           fileAccess = true;
           questions = Infinity;
         }
-      } else {
-        if (isCurrentRenter || isSubscriber) {
-          fileAccess = true;
-          questions = Infinity;
-        } else if (isCreator) {
+      } else if (isCurrentRenter) {
+        // Rent Out case: No file access, but unlimited chat
+        fileAccess = false;
+        questions = Infinity;
+      } else if (isSubscriber) {
+        // Subscription case: No file access, but unlimited chat
+        if (isRented) {
           fileAccess = false;
-          questions = 5; // Return to 5 question chat after Full Buy
+          questions = 0;
+        } else {
+          fileAccess = false;
+          questions = Infinity;
         }
+      } else if (isCreator) {
+        fileAccess = false;
+        questions = 5;
       }
 
       setHasFileAccess(fileAccess);
       setQuestionsLeft(questions);
     }
+
+    // Auto-refresh timer to restore owner rights when rent expires
+    const interval = setInterval(() => {
+      setMounted(prev => !prev); // Force re-calculation of isRented
+      setTimeout(() => setMounted(true), 0);
+    }, 60000); // Check every minute
+
+    return () => clearInterval(interval);
   }, [model, user]);
 
   if (!mounted) return null;
@@ -145,7 +167,17 @@ export default function AgentDetails() {
   const currentOwner = model.owner || model.creator;
   const isOriginal = model.creator === currentOwner;
   const history = model.history || [];
-  const isOwner = user && (user.name === model.creator || user.name === model.owner);
+  const isOwner = user && (model.owner ? model.owner === user.name : model.creator === user.name);
+  const isRented = model.rentedUntil && new Date(model.rentedUntil) > new Date();
+  const lastRentTx = history.slice().reverse().find(h => h.action === 'Rented');
+  const isCurrentRenter = isRented && lastRentTx && lastRentTx.to === user?.name;
+  
+  // Subscription check: Multiple users can subscribe
+  const isSubscriber = user && history.some(h => h.action === 'Subscribed' && h.to === user.name);
+  
+  // Owner has administrative rights (unless rented out)
+  const canEdit = isOwner && !isRented;
+  const hasFullAccess = isOwner && !isRented;
 
   return (
     <div className="bg-black min-h-screen pt-12 pb-24 font-sans text-white">
@@ -169,95 +201,208 @@ export default function AgentDetails() {
               </div>
             </div>
 
-            {isOwner ? (
-              <div className="bg-black p-8 rounded-3xl border border-green-500/30 shadow-[0_8px_30px_rgb(0,0,0,0.4)] relative overflow-hidden">
-                <div className="absolute inset-0 bg-gradient-to-br from-green-600/10 to-transparent pointer-events-none"></div>
+              {isOwner ? (
+                <div className="bg-black p-8 rounded-3xl border border-green-500/30 shadow-[0_8px_30px_rgb(0,0,0,0.4)] relative overflow-hidden">
+                  <div className="absolute inset-0 bg-gradient-to-br from-green-600/10 to-transparent pointer-events-none"></div>
 
-                {model.rentedUntil && new Date(model.rentedUntil) > new Date() ? (
+                  {isRented && !isCurrentRenter ? (
+                    <div className="relative z-10">
+                      <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/20 mb-4">
+                        <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse"></span>
+                        <span className="text-[9px] font-black text-blue-400 uppercase tracking-widest">Rented Out</span>
+                      </div>
+                      <h3 className="font-black text-xl text-white mb-2">Access Temporarily Limited</h3>
+                      <p className="text-xs text-white/60 font-medium mb-6 leading-relaxed">
+                        This agent is currently active on another node. As per the Rent Protocol, your administrative access is restricted until:
+                        <br /><br />
+                        <span className="text-blue-400 font-black uppercase tracking-wider block">
+                          {new Date(model.rentedUntil).toLocaleDateString()} at {new Date(model.rentedUntil).toLocaleTimeString()}
+                        </span>
+                        <span className="text-[10px] text-white/40 block mt-1">
+                          ({Math.ceil((new Date(model.rentedUntil) - new Date()) / (1000 * 60 * 60 * 24))} Days Remaining)
+                        </span>
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <h3 className="font-black text-xl text-white mb-2 flex items-center gap-2 relative z-10">
+                        <span className="text-green-400">✓</span> You Own This Agent
+                      </h3>
+                      <p className="text-xs text-white/70 font-medium mb-6 leading-relaxed relative z-10">
+                        You have full administrative and commercial rights to this AI model. You can manage its pricing or unlist it from your profile dashboard.
+                      </p>
+                    </>
+                  )}
+
+                  <div className="space-y-3 relative z-10">
+                    {canEdit && (
+                      <button 
+                        onClick={() => {
+                          setEditForm({ name: model.name, image: model.image });
+                          setIsEditing(true);
+                        }}
+                        className="w-full flex items-center justify-center gap-2 p-4 rounded-2xl bg-white/5 border border-white/10 text-white font-bold text-xs uppercase tracking-widest hover:bg-white/10 transition-all"
+                      >
+                        <span>🖼️</span> Edit Identity
+                      </button>
+                    )}
+
+                    <Link href="/profile" className="w-full flex items-center justify-center p-4 rounded-2xl bg-gradient-to-r from-green-600 to-green-400 text-white font-bold text-sm hover:shadow-lg hover:shadow-green-500/25 transition-all">
+                      Manage in Profile
+                    </Link>
+                  </div>
+                </div>
+              ) : isCurrentRenter ? (
+                <div className="bg-black p-8 rounded-3xl border border-blue-500/30 shadow-[0_8px_30px_rgb(0,0,0,0.4)] relative overflow-hidden">
+                  <div className="absolute inset-0 bg-gradient-to-br from-blue-600/10 to-transparent pointer-events-none"></div>
+                  
                   <div className="relative z-10">
                     <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/20 mb-4">
                       <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse"></span>
-                      <span className="text-[9px] font-black text-blue-400 uppercase tracking-widest">Rented Out</span>
+                      <span className="text-[9px] font-black text-blue-400 uppercase tracking-widest">Active Lease</span>
                     </div>
-                    <h3 className="font-black text-xl text-white mb-2">Access Temporarily Limited</h3>
-                    <p className="text-xs text-white/60 font-medium mb-6 leading-relaxed">
-                      This agent is currently active on another node. As per the Rent Protocol, your administrative access is restricted until:
+                    <h3 className="font-black text-xl text-white mb-2 flex items-center gap-2">
+                      <span className="text-blue-400">✓</span> You are Renting This Agent
+                    </h3>
+                    <p className="text-xs text-white/70 font-medium mb-6 leading-relaxed">
+                      You have temporary administrative access to this agent. You can customize its identity for the duration of your lease, which expires on:
                       <br /><br />
                       <span className="text-blue-400 font-black uppercase tracking-wider block">
                         {new Date(model.rentedUntil).toLocaleDateString()} at {new Date(model.rentedUntil).toLocaleTimeString()}
                       </span>
-                      <span className="text-[10px] text-white/40 block mt-1">
-                        ({Math.ceil((new Date(model.rentedUntil) - new Date()) / (1000 * 60 * 60 * 24))} Days Remaining)
-                      </span>
                     </p>
+
+                    <div className="space-y-3">
+                      <button
+                        onClick={() => setShowUserChat(true)}
+                        className="w-full flex items-center justify-center gap-3 p-4 rounded-2xl bg-white text-black font-black text-xs uppercase tracking-widest hover:bg-gray-200 transition-all shadow-lg mb-1"
+                      >
+                        <span>💬</span> Chat with Owner
+                      </button>
+                      <button 
+                        onClick={() => {
+                          setEditForm({ name: model.name, image: model.image });
+                          setIsEditing(true);
+                        }}
+                        className="w-full flex items-center justify-center gap-2 p-4 rounded-2xl bg-white/5 border border-white/10 text-white font-bold text-xs uppercase tracking-widest hover:bg-white/10 transition-all"
+                      >
+                        <span>🖼️</span> Edit Identity
+                      </button>
+                      <Link href="/profile" className="w-full flex items-center justify-center p-4 rounded-2xl bg-white/10 text-white font-bold text-sm hover:bg-white/20 transition-all">
+                        View in Profile
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              ) : isSubscriber ? (
+                <div className="bg-black p-8 rounded-3xl border border-blue-500/30 shadow-[0_8px_30px_rgb(0,0,0,0.4)] relative overflow-hidden">
+                  <div className="absolute inset-0 bg-gradient-to-br from-blue-600/10 to-transparent pointer-events-none"></div>
+                  
+                  <div className="relative z-10">
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/20 mb-4">
+                      <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse"></span>
+                      <span className="text-[9px] font-black text-blue-400 uppercase tracking-widest">Active Subscription</span>
+                    </div>
+                    <h3 className="font-black text-xl text-white mb-2 flex items-center gap-2">
+                      <span className="text-blue-400">✓</span> Subscribed Access
+                    </h3>
+                    <p className="text-xs text-white/70 font-medium mb-6 leading-relaxed">
+                      You have full shared administrative access to this agent. You can customize its identity and download assets alongside the owner.
+                    </p>
+
+                    <div className="space-y-3">
+                      <button
+                        onClick={() => setShowUserChat(true)}
+                        className="w-full flex items-center justify-center gap-3 p-4 rounded-2xl bg-white text-black font-black text-xs uppercase tracking-widest hover:bg-gray-200 transition-all shadow-lg mb-1"
+                      >
+                        <span>💬</span> Chat with Owner
+                      </button>
+                      <button 
+                        onClick={() => {
+                          setEditForm({ name: model.name, image: model.image });
+                          setIsEditing(true);
+                        }}
+                        className="w-full flex items-center justify-center gap-2 p-4 rounded-2xl bg-white/5 border border-white/10 text-white font-bold text-xs uppercase tracking-widest hover:bg-white/10 transition-all"
+                      >
+                        <span>🖼️</span> Edit Identity
+                      </button>
+                      <Link href="/profile" className="w-full flex items-center justify-center p-4 rounded-2xl bg-white/10 text-white font-bold text-sm hover:bg-white/20 transition-all">
+                        View in Profile
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+              <div className="bg-black p-8 rounded-3xl border border-white/10 shadow-[0_8px_30px_rgb(0,0,0,0.4)]">
+                {user && model.creator === user.name && model.owner && model.owner !== user.name && model.status !== "Resale" ? (
+                  <div className="text-center py-6">
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 mb-6">
+                      <span className="w-1.5 h-1.5 rounded-full bg-white/40"></span>
+                      <span className="text-[9px] font-black text-white/40 uppercase tracking-widest text-center">Identity Transferred</span>
+                    </div>
+                    <h3 className="font-bold text-lg text-white mb-4">Ownership Relinquished</h3>
+                    <p className="text-xs text-white/50 font-medium leading-relaxed mb-6">
+                      You have successfully transferred full rights of this agent to <span className="text-green-400 font-bold">{model.owner}</span>. 
+                      Purchasing is locked unless the current owner initiates a resale protocol.
+                    </p>
+                    <Link href="/profile" className="inline-block px-6 py-3 rounded-xl bg-white/5 border border-white/10 text-white font-bold text-xs uppercase tracking-widest hover:bg-white/10 transition-all">
+                      View in Dashboard
+                    </Link>
                   </div>
                 ) : (
                   <>
-                    <h3 className="font-black text-xl text-white mb-2 flex items-center gap-2 relative z-10">
-                      <span className="text-green-400">✓</span> You Own This Agent
-                    </h3>
-                    <p className="text-xs text-white/70 font-medium mb-6 leading-relaxed relative z-10">
-                      You have full administrative and commercial rights to this AI model. You can manage its pricing or unlist it from your profile dashboard.
-                    </p>
+                    <div className="flex flex-col gap-3 mb-8">
+                      <button
+                        onClick={() => setShowUserChat(true)}
+                        className="w-full flex items-center justify-center gap-3 p-4 rounded-2xl bg-white text-black font-black text-xs uppercase tracking-widest hover:bg-gray-200 transition-all shadow-lg"
+                      >
+                        <span>💬</span> Chat with Owner
+                      </button>
+                      <p className="text-[9px] text-center text-white/40 font-bold uppercase tracking-widest">Unlimited Direct Comms</p>
+                    </div>
+
+                    <h3 className="font-bold text-lg text-white mb-4">Select License</h3>
+                    <p className="text-xs text-white/70 font-medium mb-6">Choose your usage rights.</p>
+
+                    <div className="space-y-4">
+                      {(!model.modes || model.modes.buy) && (
+                        <button onClick={() => handleAddToCart('buy')} className="w-full flex items-center justify-between p-4 rounded-2xl border-2 border-green-500/30 bg-green-500/10 hover:bg-green-500/20 hover:border-green-500 transition-all group">
+                          <div className="text-left">
+                            <span className="block font-bold text-sm text-white">Full Ownership</span>
+                            <span className="text-[10px] text-white/70 font-semibold uppercase tracking-wider mt-1">100% Rights</span>
+                          </div>
+                          <span className="font-black text-xl text-green-400">
+                            ${model.prices?.buy ? Number(model.prices.buy).toFixed(2) : Number(model.buyPrice).toFixed(2)}
+                          </span>
+                        </button>
+                      )}
+
+                      {(!model.modes || model.modes.subscription) && (
+                        <button onClick={() => handleAddToCart('subscription')} className="w-full flex items-center justify-between p-4 rounded-2xl border-2 border-white/5 hover:border-green-500/50 hover:bg-green-500/10 transition-all group">
+                          <div className="text-left">
+                            <span className="block font-bold text-sm text-white/80">Subscription</span>
+                            <span className="text-[10px] text-white/60 font-semibold uppercase tracking-wider mt-1">Monthly License</span>
+                          </div>
+                          <span className="font-black text-xl text-white">
+                            ${model.prices?.subscription ? Number(model.prices.subscription).toFixed(2) : (Number(model.buyPrice) * 0.5).toFixed(2)}
+                          </span>
+                        </button>
+                      )}
+
+                      {(!model.modes || model.modes.rent) && (
+                        <button onClick={() => handleAddToCart('rent')} className="w-full flex items-center justify-between p-4 rounded-2xl border-2 border-white/5 hover:border-blue-500/50 hover:bg-blue-500/10 transition-all group">
+                          <div className="text-left">
+                            <span className="block font-bold text-sm text-white/80">Rent Access</span>
+                            <span className="text-[10px] text-white/60 font-semibold uppercase tracking-wider mt-1">Daily Rate</span>
+                          </div>
+                          <span className="font-black text-xl text-white">
+                            ${model.prices?.rent ? Number(model.prices.rent).toFixed(2) : (Number(model.buyPrice) * 0.2).toFixed(2)}
+                          </span>
+                        </button>
+                      )}
+                    </div>
                   </>
                 )}
-
-                <Link href="/profile" className="w-full flex items-center justify-center p-4 rounded-2xl bg-gradient-to-r from-green-600 to-green-400 text-white font-bold text-sm hover:shadow-lg hover:shadow-green-500/25 transition-all relative z-10">
-                  Manage in Profile
-                </Link>
-              </div>
-            ) : (
-              <div className="bg-black p-8 rounded-3xl border border-white/10 shadow-[0_8px_30px_rgb(0,0,0,0.4)]">
-                <div className="flex flex-col gap-3 mb-8">
-                  <button
-                    onClick={() => setShowUserChat(true)}
-                    className="w-full flex items-center justify-center gap-3 p-4 rounded-2xl bg-white text-black font-black text-xs uppercase tracking-widest hover:bg-gray-200 transition-all shadow-lg"
-                  >
-                    <span>💬</span> Chat with Owner
-                  </button>
-                  <p className="text-[9px] text-center text-white/40 font-bold uppercase tracking-widest">Unlimited Direct Comms</p>
-                </div>
-
-                <h3 className="font-bold text-lg text-white mb-4">Select License</h3>
-                <p className="text-xs text-white/70 font-medium mb-6">Choose your usage rights.</p>
-
-                <div className="space-y-4">
-                  {(!model.modes || model.modes.buy) && (
-                    <button onClick={() => handleAddToCart('buy')} className="w-full flex items-center justify-between p-4 rounded-2xl border-2 border-green-500/30 bg-green-500/10 hover:bg-green-500/20 hover:border-green-500 transition-all group">
-                      <div className="text-left">
-                        <span className="block font-bold text-sm text-white">Full Ownership</span>
-                        <span className="text-[10px] text-white/70 font-semibold uppercase tracking-wider mt-1">100% Rights</span>
-                      </div>
-                      <span className="font-black text-xl text-green-400">
-                        ${model.prices?.buy ? Number(model.prices.buy).toFixed(2) : Number(model.buyPrice).toFixed(2)}
-                      </span>
-                    </button>
-                  )}
-
-                  {(!model.modes || model.modes.subscription) && (
-                    <button onClick={() => handleAddToCart('subscription')} className="w-full flex items-center justify-between p-4 rounded-2xl border-2 border-white/5 hover:border-green-500/50 hover:bg-green-500/10 transition-all group">
-                      <div className="text-left">
-                        <span className="block font-bold text-sm text-white/80">Subscription</span>
-                        <span className="text-[10px] text-white/60 font-semibold uppercase tracking-wider mt-1">Monthly License</span>
-                      </div>
-                      <span className="font-black text-xl text-white">
-                        ${model.prices?.subscription ? Number(model.prices.subscription).toFixed(2) : (Number(model.buyPrice) * 0.5).toFixed(2)}
-                      </span>
-                    </button>
-                  )}
-
-                  {(!model.modes || model.modes.rent) && (
-                    <button onClick={() => handleAddToCart('rent')} className="w-full flex items-center justify-between p-4 rounded-2xl border-2 border-white/5 hover:border-blue-500/50 hover:bg-blue-500/10 transition-all group">
-                      <div className="text-left">
-                        <span className="block font-bold text-sm text-white/80">Rent Access</span>
-                        <span className="text-[10px] text-white/60 font-semibold uppercase tracking-wider mt-1">Daily Rate</span>
-                      </div>
-                      <span className="font-black text-xl text-white">
-                        ${model.prices?.rent ? Number(model.prices.rent).toFixed(2) : (Number(model.buyPrice) * 0.2).toFixed(2)}
-                      </span>
-                    </button>
-                  )}
-                </div>
               </div>
             )}
 
@@ -317,20 +462,48 @@ export default function AgentDetails() {
 
                 <div className="flex items-center gap-3 border-l border-white/10 pl-6">
                   <button
-                    onClick={() => setShowReviews(true)}
+                    onClick={() => {
+                      setShowReviews(true);
+                      setReviewMode("text");
+                      const hasPurchased = model.history?.some(h => h.to === user?.name);
+                      const isAlreadyReviewer = model.reviewsList?.some(r => r.user === user?.name);
+                      const isCreator = model.creator === user?.name;
+                      if (hasPurchased && !isAlreadyReviewer && !isCreator) {
+                        setIsReviewing(true);
+                      }
+                    }}
                     className="text-center group hover:bg-white/5 p-2 rounded-xl transition-all cursor-pointer"
                   >
                     <p className="text-xl font-black text-white group-hover:text-green-400 transition-colors">{model.reviews || 0}</p>
                     <p className="text-[10px] text-white/60 font-bold uppercase tracking-widest group-hover:text-green-400 transition-colors">Reviews</p>
                   </button>
-                  <div className="text-center border-l border-white/10 pl-6 p-2">
-                    <p className="text-xl font-black text-white">{model.rating || '5.0'}</p>
-                    <p className="text-[10px] text-white/60 font-bold uppercase tracking-widest">Rating</p>
-                  </div>
+                  <button 
+                    onClick={() => {
+                      setShowReviews(true);
+                      setReviewMode("stars");
+                      const hasPurchased = model.history?.some(h => h.to === user?.name);
+                      const isAlreadyReviewer = model.reviewsList?.some(r => r.user === user?.name);
+                      const isCreator = model.creator === user?.name;
+                      if (hasPurchased && !isAlreadyReviewer && !isCreator) {
+                        setIsReviewing(true);
+                      }
+                    }}
+                    className="text-center border-l border-white/10 pl-6 p-2 group hover:bg-white/5 rounded-xl transition-all"
+                  >
+                    <p className="text-xl font-black text-white group-hover:text-green-400 transition-colors">{model.reviews > 0 ? model.rating : '0.0'}</p>
+                    <p className="text-[10px] text-white/60 font-bold uppercase tracking-widest group-hover:text-green-400 transition-colors">Rating</p>
+                  </button>
                 </div>
               </div>
 
-              <div className="bg-black p-6 rounded-2xl border border-white/5 relative z-10">
+              <div className="py-8 border-b border-white/10">
+                <h3 className="text-xs font-black text-white/40 uppercase tracking-widest mb-4">Description & Capabilities</h3>
+                <p className="text-sm text-white/80 leading-relaxed font-medium">
+                  {model.description || "No specific capability data provided for this agent."}
+                </p>
+              </div>
+
+              <div className="bg-black p-6 rounded-2xl border border-white/5 relative z-10 mt-8">
                 <h4 className="font-bold text-sm mb-2 text-white flex items-center gap-2">
                   <span>📜</span> Smart Contract Rules
                 </h4>
@@ -452,6 +625,91 @@ export default function AgentDetails() {
               </form>
             </div>
 
+            {/* Edit Identity Modal */}
+            {isEditing && (
+              <div className="fixed inset-0 bg-black/90 backdrop-blur-md z-[100] flex items-center justify-center p-4">
+                <div className="bg-black border border-white/10 rounded-3xl shadow-[0_20px_60px_rgba(0,0,0,0.8)] w-full max-w-lg overflow-hidden flex flex-col">
+                  <div className="p-6 border-b border-white/5 flex justify-between items-center bg-black">
+                    <div>
+                      <h3 className="font-black text-xl text-white">Edit Agent Identity</h3>
+                      <p className="text-xs text-green-400 font-medium">Reconfigure {model.name}</p>
+                    </div>
+                    <button onClick={() => setIsEditing(false)} className="text-white/60 hover:text-green-400 font-bold text-xl transition-colors">✕</button>
+                  </div>
+
+                  <div className="p-8 space-y-6 bg-black">
+                    <div className="space-y-2">
+                      <label className="text-[10px] font-black text-white/40 uppercase tracking-[0.2em]">Agent Name</label>
+                      <input
+                        type="text"
+                        value={editForm.name}
+                        onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                        placeholder="Enter new agent name..."
+                        className="w-full bg-white/5 text-white border border-white/10 p-4 rounded-2xl outline-none focus:border-green-500 transition-all font-bold text-sm"
+                      />
+                    </div>
+
+                    <div className="space-y-4">
+                      <div className="space-y-2">
+                        <label className="text-[10px] font-black text-white/40 uppercase tracking-[0.2em]">Upload New Identity Asset</label>
+                        <label className="w-full flex flex-col items-center justify-center p-8 border-2 border-dashed border-white/10 rounded-2xl bg-white/5 hover:bg-white/10 hover:border-green-500/50 transition-all cursor-pointer group">
+                          {editForm.image ? (
+                            <div className="flex flex-col items-center gap-3">
+                              <img src={editForm.image} className="w-20 h-20 rounded-full object-cover border-2 border-green-500/50 shadow-lg" alt="Preview" />
+                              <span className="text-[9px] font-bold text-green-400 uppercase tracking-widest">Asset Staged</span>
+                            </div>
+                          ) : (
+                            <div className="flex flex-col items-center gap-2">
+                              <span className="text-3xl group-hover:scale-110 transition-transform">📁</span>
+                              <span className="text-[10px] font-bold text-white/60 uppercase tracking-widest group-hover:text-green-400">Select Image From Device</span>
+                            </div>
+                          )}
+                          <input 
+                            type="file" 
+                            className="hidden" 
+                            accept="image/*"
+                            onChange={(e) => {
+                              const file = e.target.files[0];
+                              if (file) {
+                                const reader = new FileReader();
+                                reader.onloadend = () => {
+                                  setEditForm({ ...editForm, image: reader.result });
+                                  showAlert("Asset Staged", "New identity visual data has been successfully processed.");
+                                };
+                                reader.readAsDataURL(file);
+                              }
+                            }}
+                          />
+                        </label>
+                        <p className="text-[9px] text-white/30 italic text-center">Identity assets are immutably processed and synchronized across the network.</p>
+                      </div>
+                    </div>
+
+                    <div className="flex gap-3 pt-4">
+                      <button
+                        onClick={() => setIsEditing(false)}
+                        className="flex-1 bg-white/5 text-white/60 py-4 rounded-2xl font-bold text-xs uppercase tracking-widest border border-white/5 hover:bg-white/10 transition-all"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        onClick={() => {
+                          if (editForm.name.trim()) {
+                            updateAgentDetails(model.id, editForm);
+                            setIsEditing(false);
+                            showAlert("Identity Updated", "Agent personality and visual data have been successfully reconfigured.");
+                          }
+                        }}
+                        className="flex-1 bg-green-500 text-white py-4 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-green-500/20 hover:bg-green-400 transition-all"
+                      >
+                        Save Changes
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* User-to-User Chat Modal */}
             {showUserChat && (
               <div className="fixed inset-0 bg-black/90 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
@@ -548,7 +806,9 @@ export default function AgentDetails() {
                     {(!model.reviewsList || model.reviewsList.length === 0) ? (
                       <div className="py-10 text-center">
                         <span className="text-4xl mb-4 block">⭐</span>
-                        <p className="text-white/60 font-medium text-sm">No reviews yet. Be the first to review!</p>
+                        <p className="text-white/60 font-medium text-sm">
+                          {reviewMode === 'stars' ? 'No rating yet. Be the first to rate!' : 'No reviews yet. Be the first to review!'}
+                        </p>
                       </div>
                     ) : (
                       model.reviewsList.map((review, idx) => {
@@ -622,23 +882,29 @@ export default function AgentDetails() {
                     {/* Review Submission Form */}
                     {isReviewing ? (
                       <div className="space-y-4">
-                        <div className="flex items-center gap-3 justify-center mb-4">
-                          {[1, 2, 3, 4, 5].map(star => (
-                            <button
-                              key={star}
-                              onClick={() => setReviewForm({ ...reviewForm, rating: star })}
-                              className={`text-2xl transition-all ${reviewForm.rating >= star ? 'text-green-400 scale-110 drop-shadow-[0_0_5px_rgba(34,197,94,0.5)]' : 'text-white/10'}`}
-                            >
-                              ★
-                            </button>
-                          ))}
-                        </div>
-                        <textarea
-                          placeholder="Share your experience with this agent..."
-                          className="w-full bg-black border border-white/10 p-4 rounded-2xl text-xs font-medium text-white outline-none focus:border-green-500 resize-none h-24"
-                          value={reviewForm.comment}
-                          onChange={(e) => setReviewForm({ ...reviewForm, comment: e.target.value })}
-                        />
+                        {(reviewMode === "stars" || reviewMode === "both") && (
+                          <div className="flex items-center gap-3 justify-center mb-4">
+                            {[1, 2, 3, 4, 5].map(star => (
+                              <button
+                                key={star}
+                                onClick={() => setReviewForm({ ...reviewForm, rating: star })}
+                                className={`text-2xl transition-all ${reviewForm.rating >= star ? 'text-green-400 scale-110 drop-shadow-[0_0_5px_rgba(34,197,94,0.5)]' : 'text-white/10'}`}
+                              >
+                                ★
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        
+                        {(reviewMode === "text" || reviewMode === "both") && (
+                          <textarea
+                            placeholder="Share your experience with this agent..."
+                            className="w-full bg-black border border-white/10 p-4 rounded-2xl text-xs font-medium text-white outline-none focus:border-green-500 resize-none h-24"
+                            value={reviewForm.comment}
+                            onChange={(e) => setReviewForm({ ...reviewForm, comment: e.target.value })}
+                          />
+                        )}
+
                         <div className="flex gap-3">
                           <button
                             onClick={() => setIsReviewing(false)}
@@ -648,16 +914,17 @@ export default function AgentDetails() {
                           </button>
                           <button
                             onClick={() => {
-                              if (reviewForm.comment.trim()) {
+                              const isTextValid = reviewMode === "text" ? reviewForm.comment.trim() : true;
+                              if (isTextValid) {
                                 addReview(model.id, { ...reviewForm, user: user.name });
-                                setReviewForm({ rating: 5, comment: "" });
+                                setReviewForm({ rating: 5, comment: reviewMode === 'stars' ? "Rating Only" : "" });
                                 setIsReviewing(false);
-                                showAlert("Review Finalized", "Your experience has been immutably recorded in the community feedback ledger.");
+                                showAlert("Finalized", `${reviewMode === 'stars' ? 'Rating' : 'Review'} has been immutably recorded.`);
                               }
                             }}
                             className="flex-1 bg-green-500 text-white py-3 rounded-xl font-black text-xs uppercase tracking-widest shadow-lg shadow-green-500/20"
                           >
-                            Submit Review
+                            Submit {reviewMode === 'stars' ? 'Rating' : 'Review'}
                           </button>
                         </div>
                       </div>
